@@ -8,7 +8,7 @@ Vellpix automatically changes your Windows desktop wallpaper on a schedule. Pick
 - Choose a screen size or let Vellpix use the current screen size.
 - Pick images from Wallhaven, Steam game screenshots, NASA, or Picsum.
 - Use your own image folder or a direct HTTP/HTTPS image link.
-- Choose a category and content rating for Wallhaven searches. A Wallhaven API key is required for its Safe + NSFW and NSFW only options.
+- Choose any combination of Wallhaven's Safe, Sketchy, and NSFW content ratings. A Wallhaven API key is required for options that include NSFW.
 - Keep the app running in the notification area and start it automatically when you sign in to Windows.
 
 ## Install and use
@@ -57,4 +57,4 @@ Then run `Vellpix.exe`. The application uses Windows Forms and Windows wallpaper
 
 ## Image sources
 
-Online sources are accessed directly by the app: Wallhaven, Steam Store APIs, NASA's image library, and Picsum. Availability and image licensing are determined by those services. For Wallhaven's NSFW search options, use an API key from your Wallhaven account; those options are intended for adults and include an additional adult term filter.
+Online sources are accessed directly by the app: Wallhaven, Steam Store APIs, NASA's image library, and Picsum. Availability and image licensing are determined by those services. For Wallhaven search options that include NSFW, use an API key from your Wallhaven account; those options include an additional adult term filter.

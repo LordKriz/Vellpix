@@ -36,7 +36,11 @@ class App : Form
     static readonly string[] Sizes = { "Auto (my screen)", "1280x720 (HD)", "1366x768 (laptop)", "1600x900 (HD+)", "1920x1080 (Full HD)",
         "2560x1440 (2K / QHD)", "2560x1080 (ultrawide)", "3440x1440 (ultrawide QHD)", "3840x2160 (4K)" };
 
-    static readonly string[] Contents = { "Safe only", "Safe + NSFW (18+)", "NSFW only (18+)" };
+    static readonly string[] Contents = {
+        "Safe only", "Sketchy only", "Safe + Sketchy",
+        "NSFW only (18+)", "Safe + NSFW (18+)", "Sketchy + NSFW (18+)",
+        "Safe + Sketchy + NSFW (18+)"
+    };
 
     static readonly string[] Sources = { "Wallhaven", "Steam game screenshots", "NASA space", "Picsum photos", "My own folder", "Custom image link" };
 
@@ -533,7 +537,7 @@ class App : Form
     void ShowSource()
     {
         int i = source.SelectedIndex;
-        bool wall = i == 0, nsfw = wall && content.SelectedIndex > 0;
+        bool wall = i == 0, nsfw = wall && IncludesNsfw((string)content.SelectedItem);
         wallhavenBox.Visible = i <= 2; folderBox.Visible = i == 4; linkBox.Visible = i == 5;
         searchLabel.Text = i == 1 ? "Game name (empty for a random hit)" : i == 2 ? "Search (empty for nebulae)" : "Search (optional)";
         categoryLabel.Visible = category.Visible = contentLabel.Visible = content.Visible = wall;
@@ -548,9 +552,9 @@ class App : Form
     {
         string problem = null;
         Uri u;
-        if (source.SelectedIndex == 0 && content.SelectedIndex > 0 && apiKey.Text.Trim().Length == 0)
-            problem = "Enter your Wallhaven API key to use NSFW, or choose Safe only.";
-        else if (source.SelectedIndex == 0 && content.SelectedIndex > 0 && Blocked(game.Text))
+        if (source.SelectedIndex == 0 && IncludesNsfw((string)content.SelectedItem) && apiKey.Text.Trim().Length == 0)
+            problem = "Enter your Wallhaven API key to include NSFW results.";
+        else if (source.SelectedIndex == 0 && IncludesNsfw((string)content.SelectedItem) && Blocked(game.Text))
             problem = "That search term isn't allowed with NSFW.";
         else if (source.SelectedIndex == 4 && !Directory.Exists(folder.Text.Trim()))
             problem = "Choose a folder that exists.";
@@ -564,6 +568,11 @@ class App : Form
     {
         return new[] { "loli", "shota", "teen", "child", "kid", "young", "school", "underage", "petite" }
             .Any(w => text.ToLowerInvariant().Contains(w));
+    }
+
+    static bool IncludesNsfw(string rating)
+    {
+        return rating == Contents[3] || rating == Contents[4] || rating == Contents[5] || rating == Contents[6];
     }
 
     void ChangeSaved() { Change(new Dictionary<string, string>(saved)); }
@@ -596,9 +605,15 @@ class App : Form
     static List<Dictionary<string, object>> Search(WebClient web, string query, string cats, string filter, string rating, string key)
     {
         web.Headers["User-Agent"] = Name_;
-        // purity flags are: safe, sketchy, nsfw
-        var purity = rating == Contents[1] ? "101" : rating == Contents[2] ? "001" : "100";
-        if (purity != "100")
+        // Wallhaven purity flags are ordered: safe, sketchy, nsfw.
+        var purity = rating == Contents[0] ? "100"
+            : rating == Contents[1] ? "010"
+            : rating == Contents[2] ? "110"
+            : rating == Contents[3] ? "001"
+            : rating == Contents[4] ? "101"
+            : rating == Contents[5] ? "011"
+            : "111";
+        if (IncludesNsfw(rating))
         {
             web.Headers["X-API-Key"] = key;
             query += " -loli -shota -teen -schoolgirl"; // adults only
@@ -652,7 +667,7 @@ class App : Form
 
     static string WallhavenUrl(WebClient web, Dictionary<string, string> c, string res)
     {
-        bool nsfw = c["content"] != Contents[0];
+        bool nsfw = IncludesNsfw(c["content"]);
         var query = c["game"];
         if (nsfw && Blocked(query)) throw new Exception("That search term isn't allowed with NSFW.");
         if (query.Length == 0) query = c["category"] == Categories[0] ? "video games" : c["category"] == Categories[1] ? "movies" : "";
