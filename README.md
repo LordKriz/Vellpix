@@ -47,6 +47,8 @@ Open the installed app and press **Uninstall**. This removes the installed execu
 
 ## Build from source
 
+<!-- Vellpix.exe is built from Vellpix.cs using the command below. -->
+
 The project source is a single C# Windows Forms file. On Windows with the .NET Framework C# compiler available, run this from the project folder:
 
 ```powershell

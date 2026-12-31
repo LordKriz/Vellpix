@@ -14,6 +14,7 @@ using System.Windows.Forms;
 using Microsoft.Win32;
 using System.Reflection;
 
+// Final desktop executable is built from this source using the README command.
 [assembly: AssemblyTitle("Vellpix")]
 [assembly: AssemblyProduct("Vellpix")]
 
