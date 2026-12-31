@@ -13,10 +13,16 @@ WallShift automatically changes your Windows desktop wallpaper on a schedule. Pi
 
 ## Install and use
 
-1. Download `WallShift.exe` from the GitHub release (or build it from `WallShift.cs`; see below).
-2. Run it. Choose your schedule and picture source, then press **Install & start**.
-3. WallShift copies itself into your local app data folder and starts the installed copy. Your downloaded images are saved under Pictures.
-4. To open the window after installation, run `WallShift.exe` again or use the WallShift shortcut in the Start menu. Closing the window hides the app in the notification area; use its tray menu to open it or exit.
+### For most users
+
+1. On the [WallShift GitHub page](https://github.com/LordKriz/WallShift), click the green **Code** button, then choose **Download ZIP**.
+2. Open the downloaded ZIP and extract it (for example, right-click it and choose **Extract All**).
+3. In the extracted `WallShift` folder, double-click `WallShift.exe`. You do not need `WallShift.cs` to use the app.
+4. Choose your schedule and picture source, then press **Install & start**.
+5. WallShift copies itself into your local app data folder and starts the installed copy. Your downloaded images are saved under Pictures.
+6. To open the window after installation, run `WallShift.exe` again or use the WallShift shortcut in the Start menu. Closing the window hides the app in the notification area; use its tray menu to open it or exit.
+
+The repository currently has no GitHub Release. The ZIP download includes the app executable and source files; only `WallShift.exe` is needed to run the app. If a release is published later, download `WallShift.exe` from that release instead.
 
 The first wallpaper change happens after installation when the settings are saved. Later changes follow the schedule. **Change now** runs the current saved settings immediately.
 
