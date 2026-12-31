@@ -43,15 +43,12 @@ class App : Form
     };
 
     static readonly string[] Sources = { "Wallhaven", "Steam game screenshots", "NASA space", "Picsum photos", "My own folder", "Custom image link" };
-    static readonly string[] SteamContents = { "Any", "Safe only", "NSFW (18+)" };
 
     static readonly string[] Categories = { "Games", "Movies", "Anime", "Anything" };
     static readonly string[] Styles = { "Any", "IRL (real people)", "Hentai (drawn)" };
     static readonly Random wallpaperRandom = new Random();
 
     ComboBox source = Drop(Sources), category = Drop(Categories), style = Drop(Styles);
-    Label steamContentLabel = new Label { Text = "Steam content" };
-    ComboBox steamContent = Drop(SteamContents);
     Label scheduleTitle = new Label { Text = "How often should it change?" }, screenTitle = new Label { Text = "Screen size" }, sourceTitle = new Label { Text = "Pictures from" };
     Label searchLabel = new Label(), categoryLabel = new Label(), contentLabel = new Label(), styleLabel = new Label();
     Panel wallhavenBox = new Panel(), folderBox = new Panel(), linkBox = new Panel();
@@ -75,7 +72,7 @@ class App : Form
     Dictionary<string, string> saved = new Dictionary<string, string> {
         { "mode", "Daily" }, { "count", "30" }, { "times", "1" }, { "gap", "4" }, { "monthly", "1" },
         { "at", "09:00" }, { "days", "1000000" }, { "size", Sizes[0] }, { "game", "" },
-        { "content", Contents[0] }, { "key", "" }, { "steamContent", SteamContents[0] },
+        { "content", Contents[0] }, { "key", "" },
         { "source", Sources[0] }, { "folder", "" }, { "link", "" },
         { "category", Categories[3] }, { "style", Styles[0] } };
     DateTime last = DateTime.MinValue, retryAt = DateTime.MinValue;
@@ -119,8 +116,6 @@ class App : Form
         categoryLabel.Text = "Category";
         Put(wallhavenBox, categoryLabel, 0, 60, 360, 22);
         Put(wallhavenBox, category, 0, 84, 360, 28);
-        Put(wallhavenBox, steamContentLabel, 0, 60, 360, 22);
-        Put(wallhavenBox, steamContent, 0, 84, 360, 28);
         contentLabel.Text = "Content";
         Put(wallhavenBox, contentLabel, 0, 120, 360, 22);
         Put(wallhavenBox, content, 0, 144, 360, 28);
@@ -320,9 +315,8 @@ class App : Form
 
         searchLabel.Width = categoryLabel.Width = contentLabel.Width = styleLabel.Width = apiKey.Width = (int)Math.Round(inner * zoom);
         game.Width = category.Width = content.Width = style.Width = (int)Math.Round(inner * zoom);
-        steamContentLabel.Width = steamContent.Width = (int)Math.Round(inner * zoom);
         getKey.Left = (int)Math.Round((inner - 120) * zoom);
-        foreach (var c in new Control[] { searchLabel, game, categoryLabel, category, steamContentLabel, steamContent, contentLabel, content, styleLabel, style, keyLabel, apiKey })
+        foreach (var c in new Control[] { searchLabel, game, categoryLabel, category, contentLabel, content, styleLabel, style, keyLabel, apiKey })
             if (c.Parent == wallhavenBox) c.Left = 0;
         keyLabel.Width = (int)Math.Round((inner - 140) * zoom);
         getKey.Width = (int)Math.Round(120 * zoom);
@@ -411,7 +405,6 @@ class App : Form
     void Fill()
     {
         mode.SelectedItem = saved["mode"]; size.SelectedItem = saved["size"]; game.Text = saved["game"];
-        if (saved.ContainsKey("steamContent")) steamContent.SelectedItem = saved["steamContent"];
         content.SelectedItem = saved["content"]; apiKey.Text = saved["key"];
         source.SelectedItem = saved["source"]; category.SelectedItem = saved["category"]; style.SelectedItem = saved["style"]; folder.Text = saved["folder"]; link.Text = saved["link"];
         SetNum(count, saved["count"]); SetNum(times, saved["times"]); SetNum(gap, saved["gap"]); SetNum(monthly, saved["monthly"]);
@@ -432,7 +425,7 @@ class App : Form
             { "gap", gap.Value.ToString() }, { "monthly", monthly.Value.ToString() }, { "at", at.Value.Hour.ToString("00") + ":" + at.Value.Minute.ToString("00") },
             { "days", new string(days.Select(d => d.Checked ? '1' : '0').ToArray()) },
             { "size", (string)size.SelectedItem }, { "game", game.Text.Trim() },
-            { "content", (string)content.SelectedItem }, { "key", apiKey.Text.Trim() }, { "steamContent", (string)steamContent.SelectedItem },
+            { "content", (string)content.SelectedItem }, { "key", apiKey.Text.Trim() },
             { "source", (string)source.SelectedItem }, { "folder", folder.Text.Trim() }, { "link", link.Text.Trim() },
             { "category", (string)category.SelectedItem }, { "style", (string)style.SelectedItem } };
     }
@@ -568,7 +561,6 @@ class App : Form
         }
         catch { }
         if (!Sources.Contains(saved["source"])) saved["source"] = Sources[0]; // a source that was removed
-        if (!SteamContents.Contains(saved["steamContent"])) saved["steamContent"] = SteamContents[0];
     }
 
     void Write()
@@ -608,7 +600,6 @@ class App : Form
         wallhavenBox.Visible = i <= 2; folderBox.Visible = i == 4; linkBox.Visible = i == 5;
         searchLabel.Text = i == 1 ? "Game name (empty for a random hit)" : i == 2 ? "Search (empty for nebulae)" : "Search (optional)";
         categoryLabel.Visible = category.Visible = contentLabel.Visible = content.Visible = wall;
-        steamContentLabel.Visible = steamContent.Visible = i == 1;
         styleLabel.Visible = style.Visible = nsfw && category.SelectedIndex != 2; // anime is always drawn
         keyLabel.Visible = apiKey.Visible = getKey.Visible = nsfw;
         info.Visible = i == 3;
@@ -717,7 +708,7 @@ class App : Form
         using (var web = new WebClient())
         {
             var from = c["source"];
-            var url = from == Sources[1] ? SteamUrl(web, c["game"], c["steamContent"])
+            var url = from == Sources[1] ? SteamUrl(web, c["game"])
                 : from == Sources[2] ? NasaUrl(web, c["game"])
                 : from == Sources[3] ? "https://picsum.photos/" + res.Replace('x', '/')
                 : from == Sources[5] ? c["link"]
@@ -800,57 +791,16 @@ class App : Form
         return list[random.Next(list.Count)];
     }
 
-    static string SteamUrl(WebClient web, string name, string content)
+    static string SteamUrl(WebClient web, string name)
     {
-        bool adultOnly = content == SteamContents[2], safeOnly = content == SteamContents[1];
-        if (name.Length == 0) name = adultOnly ? "adult" : Pick(new[] { "Elden Ring", "Cyberpunk 2077", "The Witcher 3", "Red Dead Redemption 2", "Hollow Knight", "God of War", "Forza Horizon 5" });
+        if (name.Length == 0) name = Pick(new[] { "Elden Ring", "Cyberpunk 2077", "The Witcher 3", "Red Dead Redemption 2", "Hollow Knight", "God of War", "Forza Horizon 5" });
         var found = Items(Json(web, "https://store.steampowered.com/api/storesearch/?cc=us&l=en&term=" + Uri.EscapeDataString(name))["items"]);
         if (found.Count == 0) throw new Exception("Steam has no game by that name.");
-        var candidates = adultOnly || safeOnly ? found : found.Take(1).ToList();
-        var screenshots = new List<Dictionary<string, object>>();
-        foreach (var result in candidates)
-        {
-            var id = result["id"].ToString();
-            var app = (Dictionary<string, object>)Json(web, "https://store.steampowered.com/api/appdetails?appids=" + id)[id];
-            var info = app.ContainsKey("data") ? app["data"] as Dictionary<string, object> : null;
-            if (info == null || !info.ContainsKey("screenshots")) continue;
-            if (safeOnly && !HasSteamDescriptorData(info)) continue;
-            bool hasMatureSexualContent = HasSteamDescriptor(info, 1) || HasSteamDescriptor(info, 3) || HasSteamDescriptor(info, 4);
-            bool hasAdultSexualContent = HasSteamDescriptor(info, 3) || HasSteamDescriptor(info, 4);
-            if ((safeOnly && hasMatureSexualContent) || (adultOnly && !hasAdultSexualContent)) continue;
-            screenshots.AddRange(Items(info["screenshots"]));
-            if (content != SteamContents[0]) break;
-        }
-        if (screenshots.Count == 0)
-            throw new Exception(adultOnly ? "Steam found no adult-content game with screenshots for that search." : safeOnly ? "Steam found no safe game with screenshots for that search." : "Steam has no screenshots for that game.");
-        var image = Pick(screenshots);
-        return (string)image["path_full"];
-    }
-
-    static bool HasSteamDescriptor(Dictionary<string, object> info, int descriptor)
-    {
-        var ids = SteamDescriptorIds(info);
-        if (ids == null) return false;
-        foreach (var id in ids)
-        {
-            int value;
-            if (int.TryParse(Convert.ToString(id), out value) && value == descriptor) return true;
-        }
-        return false;
-    }
-
-    static IEnumerable SteamDescriptorIds(Dictionary<string, object> info)
-    {
-        object raw;
-        if (!info.TryGetValue("content_descriptors", out raw)) return null;
-        var content = raw as Dictionary<string, object>;
-        if (content == null || !content.TryGetValue("ids", out raw)) return null;
-        return raw as IEnumerable;
-    }
-
-    static bool HasSteamDescriptorData(Dictionary<string, object> info)
-    {
-        return SteamDescriptorIds(info) != null;
+        var id = found[0]["id"].ToString(); // best match
+        var app = (Dictionary<string, object>)Json(web, "https://store.steampowered.com/api/appdetails?filters=screenshots&appids=" + id)[id];
+        var info = app.ContainsKey("data") ? app["data"] as Dictionary<string, object> : null;
+        if (info == null || !info.ContainsKey("screenshots")) throw new Exception("Steam has no screenshots for that game.");
+        return (string)Pick(Items(info["screenshots"]))["path_full"];
     }
 
     static string NasaUrl(WebClient web, string query)
