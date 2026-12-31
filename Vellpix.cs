@@ -46,6 +46,7 @@ class App : Form
 
     static readonly string[] Categories = { "Games", "Movies", "Anime", "Anything" };
     static readonly string[] Styles = { "Any", "IRL (real people)", "Hentai (drawn)" };
+    static readonly Random wallpaperRandom = new Random();
 
     ComboBox source = Drop(Sources), category = Drop(Categories), style = Drop(Styles);
     Label searchLabel = new Label(), categoryLabel = new Label(), contentLabel = new Label(), styleLabel = new Label();
@@ -679,7 +680,36 @@ class App : Form
         var data = Search(web, query, cats, "resolutions=" + res, c["content"], c["key"]);
         if (data.Count == 0) data = Search(web, query, cats, "atleast=" + res, c["content"], c["key"]);
         if (data.Count == 0) throw new Exception("No wallpaper found. Try another search, category or size.");
-        return (string)data[0]["path"];
+
+        // The API can return a large batch from one allowed purity much more often
+        // than another. Pick a purity group first so mixed settings actually rotate
+        // through the requested groups instead of always taking the first result.
+        var bits = c["content"] == Contents[0] ? "100"
+            : c["content"] == Contents[1] ? "010"
+            : c["content"] == Contents[2] ? "110"
+            : c["content"] == Contents[3] ? "001"
+            : c["content"] == Contents[4] ? "101"
+            : c["content"] == Contents[5] ? "011" : "111";
+        if (bits[2] == '1' && !data.Any(x => (string)x["purity"] == "nsfw"))
+        {
+            var adult = Search(web, query, cats, "resolutions=" + res, Contents[3], c["key"]);
+            if (adult.Count == 0) adult = Search(web, query, cats, "atleast=" + res, Contents[3], c["key"]);
+            data.AddRange(adult);
+        }
+        var groups = new List<List<Dictionary<string, object>>>();
+        var names = new[] { "sfw", "sketchy", "nsfw" };
+        for (int i = 0; i < 3; i++)
+            if (bits[i] == '1')
+            {
+                var group = data.Where(x => x.ContainsKey("purity") && (string)x["purity"] == names[i]).ToList();
+                if (group.Count > 0) groups.Add(group);
+            }
+        if (groups.Count == 0) return (string)data[0]["path"];
+        List<Dictionary<string, object>> selected;
+        lock (wallpaperRandom) selected = groups[wallpaperRandom.Next(groups.Count)];
+        int index;
+        lock (wallpaperRandom) index = wallpaperRandom.Next(selected.Count);
+        return (string)selected[index]["path"];
     }
 
     static Dictionary<string, object> Json(WebClient web, string url)
