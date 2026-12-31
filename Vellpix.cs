@@ -73,7 +73,7 @@ class App : Form
         { "at", "09:00" }, { "days", "1000000" }, { "size", Sizes[0] }, { "game", "" },
         { "content", Contents[0] }, { "key", "" },
         { "source", Sources[0] }, { "folder", "" }, { "link", "" },
-        { "category", Categories[0] }, { "style", Styles[0] } };
+        { "category", Categories[3] }, { "style", Styles[0] } };
     DateTime last = DateTime.MinValue, retryAt = DateTime.MinValue;
     bool busy, hidden, quitting;
 
@@ -632,6 +632,17 @@ class App : Form
         return ((IEnumerable)json["data"]).Cast<Dictionary<string, object>>().ToList();
     }
 
+    static List<Dictionary<string, object>> SearchCategories(WebClient web, string query, string[] categories, string res, string rating, string key)
+    {
+        var data = new List<Dictionary<string, object>>();
+        foreach (var cats in categories)
+            data.AddRange(Search(web, query, cats, "resolutions=" + res, rating, key));
+        if (data.Count == 0)
+            foreach (var cats in categories)
+                data.AddRange(Search(web, query, cats, "atleast=" + res, rating, key));
+        return data.GroupBy(x => x.ContainsKey("id") ? Convert.ToString(x["id"]) : (string)x["path"]).Select(x => x.First()).ToList();
+    }
+
     static void Apply(Dictionary<string, string> c, string res)
     {
         if (c["source"] == Sources[4]) { SetWallpaper(FromFolder(c["folder"])); return; }
@@ -673,12 +684,11 @@ class App : Form
         if (nsfw && Blocked(query)) throw new Exception("That search term isn't allowed with NSFW.");
         if (query.Length == 0) query = c["category"] == Categories[0] ? "video games" : c["category"] == Categories[1] ? "movies" : "";
         // flags are: general, anime, people
-        var cats = c["category"] == Categories[2] ? "010"
-            : !nsfw ? "110"
-            : c["style"] == Styles[1] ? "001"
-            : c["style"] == Styles[2] ? "010" : "011";
-        var data = Search(web, query, cats, "resolutions=" + res, c["content"], c["key"]);
-        if (data.Count == 0) data = Search(web, query, cats, "atleast=" + res, c["content"], c["key"]);
+        var cats = c["category"] == Categories[2] ? new[] { "010" }
+            : !nsfw ? new[] { c["category"] == Categories[3] ? "111" : "110" }
+            : c["style"] == Styles[1] ? new[] { "001" }
+            : c["style"] == Styles[2] ? new[] { "010" } : new[] { "001", "010" };
+        var data = SearchCategories(web, query, cats, res, c["content"], c["key"]);
         if (data.Count == 0) throw new Exception("No wallpaper found. Try another search, category or size.");
 
         // The API can return a large batch from one allowed purity much more often
@@ -692,8 +702,7 @@ class App : Form
             : c["content"] == Contents[5] ? "011" : "111";
         if (bits[2] == '1' && !data.Any(x => (string)x["purity"] == "nsfw"))
         {
-            var adult = Search(web, query, cats, "resolutions=" + res, Contents[3], c["key"]);
-            if (adult.Count == 0) adult = Search(web, query, cats, "atleast=" + res, Contents[3], c["key"]);
+            var adult = SearchCategories(web, query, cats, res, Contents[3], c["key"]);
             data.AddRange(adult);
         }
         var groups = new List<List<Dictionary<string, object>>>();
