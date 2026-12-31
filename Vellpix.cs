@@ -49,6 +49,7 @@ class App : Form
     static readonly Random wallpaperRandom = new Random();
 
     ComboBox source = Drop(Sources), category = Drop(Categories), style = Drop(Styles);
+    Label scheduleTitle = new Label { Text = "How often should it change?" }, screenTitle = new Label { Text = "Screen size" }, sourceTitle = new Label { Text = "Pictures from" };
     Label searchLabel = new Label(), categoryLabel = new Label(), contentLabel = new Label(), styleLabel = new Label();
     Panel wallhavenBox = new Panel(), folderBox = new Panel(), linkBox = new Panel();
     TextBox folder = new TextBox(), link = new TextBox();
@@ -75,7 +76,7 @@ class App : Form
         { "source", Sources[0] }, { "folder", "" }, { "link", "" },
         { "category", Categories[3] }, { "style", Styles[0] } };
     DateTime last = DateTime.MinValue, retryAt = DateTime.MinValue;
-    bool busy, hidden, quitting;
+    bool busy, hidden, quitting, layoutReady;
 
     static ComboBox Drop(string[] items)
     {
@@ -94,18 +95,19 @@ class App : Form
         AutoScaleDimensions = new SizeF(96, 96);
         AutoScaleMode = AutoScaleMode.Dpi;
         ClientSize = new Size(780, 470);
-        FormBorderStyle = FormBorderStyle.FixedSingle;
-        MaximizeBox = false;
+        FormBorderStyle = FormBorderStyle.Sizable;
+        MaximizeBox = true;
+        MinimumSize = new Size(760, 600);
         StartPosition = FormStartPosition.CenterScreen;
 
-        Add(new Label { Text = "How often should it change?" }, 20, 15, 360, 22);
+        Add(scheduleTitle, 20, 15, 360, 22);
         Add(mode, 20, 40, 360, 28);
         Add(options, 20, 76, 360, 100);
         preview.ForeColor = Color.DimGray;
         Add(preview, 20, 180, 360, 44);
-        Add(new Label { Text = "Screen size" }, 20, 230, 360, 22);
+        Add(screenTitle, 20, 230, 360, 22);
         Add(size, 20, 254, 360, 28);
-        Add(new Label { Text = "Pictures from" }, 400, 15, 360, 22);
+        Add(sourceTitle, 400, 15, 360, 22);
         Add(source, 400, 40, 360, 28);
 
         foreach (var box in new[] { wallhavenBox, folderBox, linkBox }) Add(box, 400, 76, 360, 298);
@@ -190,6 +192,8 @@ class App : Form
             timer.Tick += delegate { Check(); };
             timer.Start();
         }
+        layoutReady = true;
+        LayoutResponsive();
     }
 
     // ---------- look ----------
@@ -282,6 +286,58 @@ class App : Form
         }
     }
 
+    Rectangle ResponsiveBounds(float x, float y, float width, float height)
+    {
+        return new Rectangle((int)Math.Round(x * zoom), (int)Math.Round(y * zoom),
+            Math.Max(1, (int)Math.Round(width * zoom)), Math.Max(1, (int)Math.Round(height * zoom)));
+    }
+
+    void LayoutResponsive()
+    {
+        if (!layoutReady || zoom <= 0) return;
+        float width = ClientSize.Width / zoom, height = ClientSize.Height / zoom;
+        float colWidth = Math.Max(300, (width - 42) / 2f);
+        float leftX = 14, rightX = leftX + colWidth + 16, inner = colWidth - 28;
+        float footerButtonY = height - 88;
+        scheduleTitle.Bounds = ResponsiveBounds(leftX + 14, 107, inner, 22);
+        mode.Bounds = ResponsiveBounds(leftX + 14, 132, inner, 28);
+        options.Bounds = ResponsiveBounds(leftX + 14, 168, inner, 100);
+        preview.Bounds = ResponsiveBounds(leftX + 14, 272, inner, 44);
+        screenTitle.Bounds = ResponsiveBounds(leftX + 14, 322, inner, 22);
+        size.Bounds = ResponsiveBounds(leftX + 14, 346, inner, 28);
+
+        sourceTitle.Bounds = ResponsiveBounds(rightX + 14, 107, inner, 22);
+        source.Bounds = ResponsiveBounds(rightX + 14, 132, inner, 28);
+        wallhavenBox.Bounds = ResponsiveBounds(rightX + 14, 168, inner, 298);
+        folderBox.Bounds = wallhavenBox.Bounds;
+        linkBox.Bounds = wallhavenBox.Bounds;
+        info.Bounds = ResponsiveBounds(rightX + 14, 168, inner, 66);
+
+        searchLabel.Width = categoryLabel.Width = contentLabel.Width = styleLabel.Width = apiKey.Width = (int)Math.Round(inner * zoom);
+        game.Width = category.Width = content.Width = style.Width = (int)Math.Round(inner * zoom);
+        getKey.Left = (int)Math.Round((inner - 120) * zoom);
+        foreach (var c in new Control[] { searchLabel, game, categoryLabel, category, contentLabel, content, styleLabel, style, keyLabel, apiKey })
+            if (c.Parent == wallhavenBox) c.Left = 0;
+        keyLabel.Width = (int)Math.Round((inner - 140) * zoom);
+        getKey.Width = (int)Math.Round(120 * zoom);
+        folder.Width = (int)Math.Round((inner - 95) * zoom);
+        var browse = folderBox.Controls.OfType<Button>().FirstOrDefault();
+        if (browse != null) { browse.Left = (int)Math.Round((inner - 88) * zoom); browse.Width = (int)Math.Round(88 * zoom); }
+        link.Width = (int)Math.Round(inner * zoom);
+
+        save.Bounds = ResponsiveBounds(leftX + 14, footerButtonY, (inner - 10) / 2, 34);
+        now.Bounds = ResponsiveBounds(leftX + 24 + (inner - 10) / 2, footerButtonY, (inner - 10) / 2, 34);
+        status.Bounds = ResponsiveBounds(leftX + 14, height - 44, inner, 22);
+        remove.Bounds = ResponsiveBounds(rightX + colWidth - 114, height - 48, 100, 28);
+        Invalidate(new Rectangle(0, 0, ClientSize.Width, ClientSize.Height));
+    }
+
+    protected override void OnResize(EventArgs e)
+    {
+        base.OnResize(e);
+        if (layoutReady) LayoutResponsive();
+    }
+
     static GraphicsPath Round(Rectangle r, int d)
     {
         var p = new GraphicsPath();
@@ -308,9 +364,10 @@ class App : Form
         var g = e.Graphics;
         g.SmoothingMode = SmoothingMode.AntiAlias;
         g.ScaleTransform(zoom, zoom);
-        var head = new Rectangle(0, 0, 820, 82);
+        float width = ClientSize.Width / zoom, height = ClientSize.Height / zoom;
+        var head = new Rectangle(0, 0, (int)width, 82);
         using (var b = new LinearGradientBrush(head, Color.FromArgb(52, 34, 120), Back, 0f)) g.FillRectangle(b, head);
-        using (var b = new LinearGradientBrush(head, Violet, Cyan, 0f)) g.FillRectangle(b, 0, 80, 820, 2);
+        using (var b = new LinearGradientBrush(head, Violet, Cyan, 0f)) g.FillRectangle(b, 0, 80, width, 2);
         Logo(g, new Rectangle(20, 17, 48, 48));
         using (var big = new Font("Segoe UI Semibold", 18))
         using (var small = new Font("Segoe UI", 9.5f))
@@ -320,8 +377,9 @@ class App : Form
             g.DrawString("Vellpix", big, ink, 80, 13);
             g.DrawString("Fresh wallpapers on your schedule", small, muted, 83, 50);
         }
-        foreach (var x in new[] { 14, 418 })
-            using (var p = Round(new Rectangle(x, 96, 388, 374), 16))
+        float colWidth = (width - 42) / 2f;
+        foreach (var x in new[] { 14f, 14f + colWidth + 16 })
+            using (var p = Round(new Rectangle((int)x, 96, (int)colWidth, Math.Max(1, (int)height - 192)), 16))
             using (var fill = new SolidBrush(Card))
             using (var edge = new Pen(Field)) { g.FillPath(fill, p); g.DrawPath(edge, p); }
     }
