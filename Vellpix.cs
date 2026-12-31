@@ -676,7 +676,7 @@ class App : Form
         var cats = c["category"] == Categories[2] ? "010"
             : !nsfw ? "110"
             : c["style"] == Styles[1] ? "001"
-            : c["style"] == Styles[2] ? "010" : "111";
+            : c["style"] == Styles[2] ? "010" : "011";
         var data = Search(web, query, cats, "resolutions=" + res, c["content"], c["key"]);
         if (data.Count == 0) data = Search(web, query, cats, "atleast=" + res, c["content"], c["key"]);
         if (data.Count == 0) throw new Exception("No wallpaper found. Try another search, category or size.");
