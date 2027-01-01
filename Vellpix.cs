@@ -1187,8 +1187,13 @@ class App : Form
         if (string.IsNullOrWhiteSpace(current) || !File.Exists(current)) return;
 
         Directory.CreateDirectory(Home);
-        string backup = Path.Combine(Home, "original-wallpaper" + Path.GetExtension(current));
-        File.Copy(current, backup, true);
+        // Use a fresh destination so a previous backup that Windows is displaying
+        // cannot block this install. If the wallpaper already lives in Home, keep
+        // that file in place instead of trying to copy it onto itself.
+        string backup = string.Equals(Path.GetDirectoryName(current), Home, StringComparison.OrdinalIgnoreCase)
+            ? current
+            : Path.Combine(Home, "original-wallpaper-" + Guid.NewGuid().ToString("N") + Path.GetExtension(current));
+        if (!string.Equals(current, backup, StringComparison.OrdinalIgnoreCase)) File.Copy(current, backup);
         File.WriteAllLines(WallpaperBackup, new[] { Path.GetFileName(backup), style, tile });
     }
 
