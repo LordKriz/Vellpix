@@ -60,7 +60,7 @@ class App : Form
     ComboBox mode = Drop(Modes), size = Drop(Sizes), content = Drop(Contents);
     TextBox apiKey = new TextBox { UseSystemPasswordChar = true };
     Panel options = new Panel();
-    Label preview = new Label();
+    Label preview = new Label(), nextChange = new Label();
     NumericUpDown count = Num(1, 999), times = Num(1, 24), gap = Num(1, 23), monthly = Num(1, 28);
     DateTimePicker at = new DateTimePicker { Format = DateTimePickerFormat.Custom, CustomFormat = "HH:mm", ShowUpDown = true };
     CheckBox[] days = "Mon Tue Wed Thu Fri Sat Sun".Split(new[] { ' ' }).Select(d => new CheckBox { Text = d }).ToArray();
@@ -140,7 +140,8 @@ class App : Form
         Add(mode, 20, 40, 360, 28);
         Add(options, 20, 76, 360, 100);
         preview.ForeColor = Color.DimGray;
-        Add(preview, 20, 180, 360, 44);
+        Add(preview, 20, 180, 360, 22);
+        Add(nextChange, 20, 204, 360, 22);
         Add(screenTitle, 20, 230, 360, 22);
         Add(size, 20, 254, 360, 28);
         Add(downloadTitle, 20, 290, 360, 22);
@@ -270,7 +271,7 @@ class App : Form
             tray.ContextMenuStrip = menu;
             tray.DoubleClick += delegate { Reveal(); };
             timer.Interval = 15000;
-            timer.Tick += delegate { Check(); };
+            timer.Tick += delegate { Check(); UpdateNextChange(); };
             timer.Start();
         }
         layoutReady = true;
@@ -349,8 +350,8 @@ class App : Form
         foreach (var c in new Control[] { count, times, gap, monthly, at }) Style(c);
         foreach (var d in days) Style(d);
         Glyph(searchLabel, "\uE721"); Glyph(categoryLabel, "\uE8EC"); Glyph(contentLabel, "\uEA18");
-        Glyph(styleLabel, "\uE790"); Glyph(keyLabel, "\uE8D7"); Glyph(preview, "\uE946"); Glyph(info, "\uE946");
-        preview.ForeColor = info.ForeColor = Muted;
+        Glyph(styleLabel, "\uE790"); Glyph(keyLabel, "\uE8D7"); Glyph(preview, "\uE946"); Glyph(nextChange, "\uE823"); Glyph(info, "\uE946");
+        preview.ForeColor = nextChange.ForeColor = info.ForeColor = Muted;
         status.BackColor = Color.Transparent; status.ForeColor = Cyan;
         remove.BackColor = Back;
         getKey.LinkColor = Cyan;
@@ -392,7 +393,8 @@ class App : Form
         scheduleTitle.Bounds = pageBounds(leftX + 14, 107, inner, 22);
         mode.Bounds = pageBounds(leftX + 14, 132, inner, 28);
         options.Bounds = pageBounds(leftX + 14, 168, inner, 100);
-        preview.Bounds = pageBounds(leftX + 14, 272, inner, 44);
+        preview.Bounds = pageBounds(leftX + 14, 272, inner, 22);
+        nextChange.Bounds = pageBounds(leftX + 14, 296, inner, 22);
         screenTitle.Bounds = pageBounds(leftX + 14, 322, inner, 22);
         size.Bounds = pageBounds(leftX + 14, 346, inner, 28);
         downloadTitle.Bounds = pageBounds(leftX + 14, 382, inner, 22);
@@ -664,6 +666,7 @@ class App : Form
             int n = (int)monthly.Value;
             preview.Text = "Dates each month: " + string.Join(", ", Enumerable.Range(0, n).Select(i => (1 + i * 28 / n).ToString())) + " at " + c["at"];
         }
+        UpdateNextChange();
     }
 
     void Check()
@@ -683,6 +686,46 @@ class App : Form
                 due = Slots(saved, n.Date.AddDays(-d)).Any(t => t <= n && t.ToUniversalTime() > last);
         }
         if (due) ChangeSaved();
+    }
+
+    DateTime? NextWallpaperTime(Dictionary<string, string> c, DateTime now)
+    {
+        if (last == DateTime.MinValue) return now;
+        if (IsInterval(c))
+        {
+            int amount = int.Parse(c["count"]);
+            var next = last.ToLocalTime().Add(c["mode"] == Modes[0] ? TimeSpan.FromMinutes(amount) : TimeSpan.FromHours(amount));
+            return next < now ? now : next;
+        }
+        for (int day = 0; day < 370; day++)
+        {
+            var slots = Slots(c, now.Date.AddDays(day)).Where(t => t > now).OrderBy(t => t).ToList();
+            if (slots.Count > 0) return slots[0];
+        }
+        return null;
+    }
+
+    void UpdateNextChange()
+    {
+        if (!Installed) { nextChange.Text = "Install & start to activate the timer."; return; }
+        try
+        {
+            var now = DateTime.Now;
+            if (DateTime.UtcNow < retryAt)
+            {
+                int retryMinutes = Math.Max(1, (int)Math.Ceiling((retryAt - DateTime.UtcNow).TotalMinutes));
+                nextChange.Text = "Retrying in " + retryMinutes + "m";
+                return;
+            }
+            var next = NextWallpaperTime(Read(), now);
+            if (!next.HasValue) { nextChange.Text = "No upcoming change is scheduled."; return; }
+            int minutes = Math.Max(0, (int)Math.Ceiling((next.Value - now).TotalMinutes));
+            string countdown = minutes < 1 ? "less than a minute" : minutes < 60 ? minutes + "m"
+                : minutes < 1440 ? (minutes / 60) + "h " + (minutes % 60) + "m"
+                : (minutes / 1440) + "d " + ((minutes % 1440) / 60) + "h";
+            nextChange.Text = "Next change in " + countdown + " · " + next.Value.ToString("ddd HH:mm");
+        }
+        catch { nextChange.Text = "Next wallpaper change time unavailable."; }
     }
 
     void Load_()
@@ -819,6 +862,7 @@ class App : Form
                     busy = false; now.Enabled = true; status.Text = message;
                     if (ok) { last = DateTime.UtcNow; retryAt = DateTime.MinValue; if (Installed) try { Write(); } catch { } if (galleryPage.Visible) RefreshGallery(); }
                     else retryAt = DateTime.UtcNow.AddMinutes(5);
+                    UpdateNextChange();
                 });
             }
             catch { }
