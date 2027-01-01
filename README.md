@@ -38,6 +38,7 @@ Vellpix stores its files in these locations for the current Windows user:
 | --- | --- |
 | Installed application | `%LOCALAPPDATA%\Vellpix\Vellpix.exe` |
 | Saved settings and last-change time | `%LOCALAPPDATA%\Vellpix\settings.txt` |
+| Wallpaper backup for uninstall restore | `%LOCALAPPDATA%\Vellpix\original-wallpaper.*` and `original-wallpaper.txt` |
 | Downloaded wallpapers | The folder selected in Vellpix (defaults to `%USERPROFILE%\Pictures\Vellpix\`) |
 | Starred wallpapers | The folder selected in Vellpix (defaults to `%USERPROFILE%\Pictures\Vellpix\Favorites\`) |
 | Start menu shortcut | `%APPDATA%\Microsoft\Windows\Start Menu\Programs\Vellpix.url` |
@@ -48,7 +49,7 @@ Vellpix registers itself to start at sign-in in the current user's Windows Run k
 
 ## Uninstall
 
-Open the installed app and press **Uninstall**. This removes the installed executable, settings file, Start menu shortcut, and sign-in entry. Downloaded and starred pictures are kept in their selected folders.
+Open the installed app and press **Uninstall**. Vellpix asks whether to restore the wallpaper that was active before installation. Choosing **Yes** restores it and uninstalls Vellpix; **No** uninstalls while leaving the current wallpaper in place; **Cancel** keeps Vellpix installed. The installed executable, settings file, wallpaper backup, Start menu shortcut, and sign-in entry are removed. Downloaded and starred pictures are kept in their selected folders.
 
 ## Build from source
 

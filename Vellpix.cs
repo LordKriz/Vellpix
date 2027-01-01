@@ -28,6 +28,7 @@ class App : Form
     static readonly string Home = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), Name_);
     static readonly string Exe = Path.Combine(Home, Name_ + ".exe");
     static readonly string Config = Path.Combine(Home, "settings.txt");
+    static readonly string WallpaperBackup = Path.Combine(Home, "original-wallpaper.txt");
     static readonly string DefaultPictures = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyPictures), "Vellpix");
     static readonly string DefaultFavorites = Path.Combine(DefaultPictures, "Favorites");
     static readonly string Shortcut = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Programs), "Vellpix.url");
@@ -784,6 +785,9 @@ class App : Form
             Write();
             if (Installed) { ChangeSaved(); return; }
 
+            // Keep a copy of the user's wallpaper before the installed copy can change it.
+            BackupWallpaper();
+
             File.Copy(Application.ExecutablePath, Exe, true);
             using (var k = Registry.CurrentUser.CreateSubKey(RunKey))
                 k.SetValue(Name_, "\"" + Exe + "\" --tray");
@@ -1167,9 +1171,58 @@ class App : Form
         if (!SystemParametersInfo(20, 0, file, 3)) throw new Exception("Windows could not set the wallpaper.");
     }
 
+    static void BackupWallpaper()
+    {
+        try { File.Delete(WallpaperBackup); } catch { }
+        string current = null, style = "10", tile = "0";
+        using (var k = Registry.CurrentUser.OpenSubKey(@"Control Panel\Desktop", false))
+        {
+            if (k != null)
+            {
+                current = Convert.ToString(k.GetValue("Wallpaper", ""));
+                style = Convert.ToString(k.GetValue("WallpaperStyle", "10"));
+                tile = Convert.ToString(k.GetValue("TileWallpaper", "0"));
+            }
+        }
+        if (string.IsNullOrWhiteSpace(current) || !File.Exists(current)) return;
+
+        Directory.CreateDirectory(Home);
+        string backup = Path.Combine(Home, "original-wallpaper" + Path.GetExtension(current));
+        File.Copy(current, backup, true);
+        File.WriteAllLines(WallpaperBackup, new[] { Path.GetFileName(backup), style, tile });
+    }
+
+    static bool RestoreWallpaper()
+    {
+        if (!File.Exists(WallpaperBackup)) return false;
+        var lines = File.ReadAllLines(WallpaperBackup);
+        if (lines.Length < 3) throw new Exception("The saved wallpaper information is incomplete.");
+        string fileName = Path.GetFileName(lines[0]);
+        string file = Path.Combine(Home, fileName);
+        if (!File.Exists(file)) throw new Exception("The saved wallpaper file is missing.");
+        using (var k = Registry.CurrentUser.OpenSubKey(@"Control Panel\Desktop", true))
+            if (k != null) { k.SetValue("WallpaperStyle", lines[1]); k.SetValue("TileWallpaper", lines[2]); }
+        if (!SystemParametersInfo(20, 0, file, 3)) throw new Exception("Windows could not restore the saved wallpaper.");
+        return true;
+    }
+
     void Uninstall()
     {
-        if (MessageBox.Show("Remove Vellpix? Your downloaded pictures are kept.", Text, MessageBoxButtons.YesNo) != DialogResult.Yes) return;
+        var choice = MessageBox.Show("Remove Vellpix and its settings?\n\nYes: restore your wallpaper and uninstall\nNo: uninstall and keep the current wallpaper\nCancel: keep Vellpix installed", Text, MessageBoxButtons.YesNoCancel, MessageBoxIcon.Question);
+        if (choice == DialogResult.Cancel) return;
+        if (choice == DialogResult.Yes)
+        {
+            try
+            {
+                if (!RestoreWallpaper())
+                    MessageBox.Show(this, "No saved wallpaper backup was found. Vellpix will still be uninstalled.", Text, MessageBoxButtons.OK, MessageBoxIcon.Information);
+            }
+            catch (Exception ex)
+            {
+                MessageBox.Show(this, "Could not restore the saved wallpaper, so Vellpix will stay installed.\n" + ex.Message, Text, MessageBoxButtons.OK, MessageBoxIcon.Error);
+                return;
+            }
+        }
         using (var k = Registry.CurrentUser.OpenSubKey(RunKey, true)) if (k != null) k.DeleteValue(Name_, false);
         try { File.Delete(Shortcut); File.Delete(Config); } catch { }
         // delete the exe after this process has closed
