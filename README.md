@@ -5,7 +5,7 @@ Vellpix automatically changes your Windows desktop wallpaper on a schedule. Pick
 ## Features
 
 - Change the wallpaper every few minutes or hours, daily, on selected weekdays, or monthly.
-- See a live countdown to the next scheduled wallpaper change.
+- See a live `HH:MM:SS` countdown to the next scheduled wallpaper change.
 - Choose a screen size or let Vellpix use the current screen size.
 - Choose where downloaded pictures are stored and set a maximum number to keep; older unstarred downloads are removed automatically.
 - Browse downloaded pictures in the **Downloaded pictures** tab and star favorites so they stay saved outside the download limit.

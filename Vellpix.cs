@@ -84,6 +84,7 @@ class App : Form
     string gallerySelectedFile;
     NotifyIcon tray = new NotifyIcon();
     System.Windows.Forms.Timer timer = new System.Windows.Forms.Timer();
+    System.Windows.Forms.Timer countdownTimer = new System.Windows.Forms.Timer();
 
     // saved settings (only change when the user saves)
     Dictionary<string, string> saved = new Dictionary<string, string> {
@@ -273,6 +274,9 @@ class App : Form
             timer.Interval = 15000;
             timer.Tick += delegate { Check(); UpdateNextChange(); };
             timer.Start();
+            countdownTimer.Interval = 1000;
+            countdownTimer.Tick += delegate { UpdateNextChange(); };
+            countdownTimer.Start();
         }
         layoutReady = true;
         LayoutResponsive();
@@ -711,21 +715,25 @@ class App : Form
         try
         {
             var now = DateTime.Now;
-            if (DateTime.UtcNow < retryAt)
-            {
-                int retryMinutes = Math.Max(1, (int)Math.Ceiling((retryAt - DateTime.UtcNow).TotalMinutes));
-                nextChange.Text = "Retrying in " + retryMinutes + "m";
-                return;
-            }
+            if (DateTime.UtcNow < retryAt) { nextChange.Text = "Retrying in " + FormatCountdown(retryAt - DateTime.UtcNow); return; }
             var next = NextWallpaperTime(Read(), now);
             if (!next.HasValue) { nextChange.Text = "No upcoming change is scheduled."; return; }
-            int minutes = Math.Max(0, (int)Math.Ceiling((next.Value - now).TotalMinutes));
-            string countdown = minutes < 1 ? "less than a minute" : minutes < 60 ? minutes + "m"
-                : minutes < 1440 ? (minutes / 60) + "h " + (minutes % 60) + "m"
-                : (minutes / 1440) + "d " + ((minutes % 1440) / 60) + "h";
-            nextChange.Text = "Next change in " + countdown + " · " + next.Value.ToString("ddd HH:mm");
+            var remaining = next.Value - now;
+            nextChange.Text = remaining <= TimeSpan.Zero ? "Changing now · " + next.Value.ToString("ddd HH:mm")
+                : "Next change in " + FormatCountdown(remaining) + " · " + next.Value.ToString("ddd HH:mm");
         }
         catch { nextChange.Text = "Next wallpaper change time unavailable."; }
+    }
+
+    static string FormatCountdown(TimeSpan remaining)
+    {
+        long totalSeconds = Math.Max(0, (long)Math.Ceiling(remaining.TotalSeconds));
+        long days = totalSeconds / 86400;
+        long hours = (totalSeconds % 86400) / 3600;
+        long minutes = (totalSeconds % 3600) / 60;
+        long seconds = totalSeconds % 60;
+        return days > 0 ? days + "d " + hours.ToString("00") + ":" + minutes.ToString("00") + ":" + seconds.ToString("00")
+            : (totalSeconds / 3600).ToString("00") + ":" + minutes.ToString("00") + ":" + seconds.ToString("00");
     }
 
     void Load_()
