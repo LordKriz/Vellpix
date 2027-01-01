@@ -1,6 +1,6 @@
 # Vellpix
 
-Vellpix automatically changes your Windows desktop wallpaper on a schedule. Pick pictures from online sources, a folder on your computer, or a direct image URL, then choose how often Windows should use a new one.
+Vellpix automatically changes your Windows desktop wallpaper on a schedule. Pick pictures from online sources or folders on your computer, then choose how often Windows should use a new one.
 
 ## Features
 
@@ -8,8 +8,7 @@ Vellpix automatically changes your Windows desktop wallpaper on a schedule. Pick
 - Choose a screen size or let Vellpix use the current screen size.
 - Choose where downloaded pictures are stored and set a maximum number to keep; older unstarred downloads are removed automatically.
 - Browse downloaded pictures in the **Downloaded pictures** tab and star favorites so they stay saved outside the download limit.
-- Pick images from Wallhaven, Steam game screenshots, NASA, or Picsum.
-- Use your own image folder or a direct HTTP/HTTPS image link.
+- Pick images from Wallhaven, Steam game screenshots, NASA, Picsum, your own folder, or your saved pictures folder.
 - Choose any combination of Wallhaven's Safe, Sketchy, and NSFW content ratings. A Wallhaven API key is required for options that include NSFW.
 - Keep the app running in the notification area and start it automatically when you sign in to Windows.
 
@@ -39,15 +38,16 @@ Vellpix stores its files in these locations for the current Windows user:
 | Installed application | `%LOCALAPPDATA%\Vellpix\Vellpix.exe` |
 | Saved settings and last-change time | `%LOCALAPPDATA%\Vellpix\settings.txt` |
 | Downloaded wallpapers | The folder selected in Vellpix (defaults to `%USERPROFILE%\Pictures\Vellpix\`) |
+| Starred wallpapers | The folder selected in Vellpix (defaults to `%USERPROFILE%\Pictures\Vellpix\Favorites\`) |
 | Start menu shortcut | `%APPDATA%\Microsoft\Windows\Start Menu\Programs\Vellpix.url` |
 
-Vellpix keeps the number of unstarred downloads set in the app and deletes the oldest ones when the limit is exceeded. Starred pictures are moved into a `Favorites` subfolder and do not count toward that limit. Images selected from **My own folder** are used in place and are not copied into the download folder. Settings are stored as plain text in `settings.txt`; if you enter a Wallhaven API key, it is saved there too. Keep that file private.
+Vellpix keeps the number of unstarred downloads set in the app and deletes the oldest ones when the limit is exceeded. Starred pictures are moved into the selected saved pictures folder and do not count toward that limit. Images selected from **My own folder** or **Favorites folder** are used in place. Settings are stored as plain text in `settings.txt`; if you enter a Wallhaven API key, it is saved there too. Keep that file private.
 
 Vellpix registers itself to start at sign-in in the current user's Windows Run key (`HKCU\Software\Microsoft\Windows\CurrentVersion\Run`). It does not need administrator access.
 
 ## Uninstall
 
-Open the installed app and press **Uninstall**. This removes the installed executable, settings file, Start menu shortcut, and sign-in entry. Downloaded pictures in `%USERPROFILE%\Pictures\Vellpix\` are kept.
+Open the installed app and press **Uninstall**. This removes the installed executable, settings file, Start menu shortcut, and sign-in entry. Downloaded and starred pictures are kept in their selected folders.
 
 ## Build from source
 

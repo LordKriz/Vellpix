@@ -29,6 +29,7 @@ class App : Form
     static readonly string Exe = Path.Combine(Home, Name_ + ".exe");
     static readonly string Config = Path.Combine(Home, "settings.txt");
     static readonly string DefaultPictures = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyPictures), "Vellpix");
+    static readonly string DefaultFavorites = Path.Combine(DefaultPictures, "Favorites");
     static readonly string Shortcut = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Programs), "Vellpix.url");
 
     [DllImport("user32.dll")] static extern bool SetProcessDPIAware();
@@ -43,7 +44,7 @@ class App : Form
         "Safe + Sketchy + NSFW (18+)"
     };
 
-    static readonly string[] Sources = { "Wallhaven", "Steam game screenshots", "NASA space", "Picsum photos", "My own folder", "Custom image link" };
+    static readonly string[] Sources = { "Wallhaven", "Steam game screenshots", "NASA space", "Picsum photos", "My own folder", "Favorites folder" };
 
     static readonly string[] Categories = { "Games", "Movies", "Anime", "Anything" };
     static readonly string[] Styles = { "Any", "IRL (real people)", "Hentai (drawn)" };
@@ -52,8 +53,8 @@ class App : Form
     ComboBox source = Drop(Sources), category = Drop(Categories), style = Drop(Styles);
     Label scheduleTitle = new Label { Text = "How often should it change?" }, screenTitle = new Label { Text = "Screen size" }, sourceTitle = new Label { Text = "Pictures from" };
     Label searchLabel = new Label(), categoryLabel = new Label(), contentLabel = new Label(), styleLabel = new Label();
-    Panel wallhavenBox = new Panel(), folderBox = new Panel(), linkBox = new Panel();
-    TextBox folder = new TextBox(), link = new TextBox();
+    Panel wallhavenBox = new Panel(), folderBox = new Panel();
+    TextBox folder = new TextBox();
     Label keyLabel = new Label(), info = new Label();
     LinkLabel getKey = new LinkLabel();
     ComboBox mode = Drop(Modes), size = Drop(Sizes), content = Drop(Contents);
@@ -70,10 +71,14 @@ class App : Form
     Button settingsTab = new Button(), galleryTab = new Button();
     Label downloadTitle = new Label { Text = "Download folder" }, limitTitle = new Label { Text = "Maximum downloaded pictures" };
     TextBox downloadPath = new TextBox();
+    Label favoritesTitle = new Label { Text = "Saved pictures folder" };
+    TextBox favoritesPath = new TextBox();
     NumericUpDown downloadLimit = Num(1, 9999);
     FlowLayoutPanel galleryGrid = new FlowLayoutPanel();
     PictureBox galleryPreview = new PictureBox();
-    Button starPicture = new Button(), openPictures = new Button();
+    Button starPicture = new Button(), openDownloads = new Button(), openFavorites = new Button();
+    Button browseFavorites = new Button { Text = "Browse..." };
+    ToolTip folderTips = new ToolTip();
     Label galleryInfo = new Label(), galleryHeading = new Label { Text = "YOUR PICTURES" }, galleryCount = new Label();
     List<string> galleryFiles = new List<string>();
     string gallerySelectedFile;
@@ -85,9 +90,9 @@ class App : Form
         { "mode", "Daily" }, { "count", "30" }, { "times", "1" }, { "gap", "4" }, { "monthly", "1" },
         { "at", "09:00" }, { "days", "1000000" }, { "size", Sizes[0] }, { "game", "" },
         { "content", Contents[0] }, { "key", "" },
-        { "source", Sources[0] }, { "folder", "" }, { "link", "" },
+        { "source", Sources[0] }, { "folder", "" },
         { "category", Categories[3] }, { "style", Styles[0] },
-        { "downloadFolder", DefaultPictures }, { "downloadLimit", "30" } };
+        { "downloadFolder", DefaultPictures }, { "downloadLimit", "30" }, { "favoritesFolder", DefaultFavorites } };
     DateTime last = DateTime.MinValue, retryAt = DateTime.MinValue;
     bool busy, hidden, quitting, layoutReady;
 
@@ -147,7 +152,7 @@ class App : Form
         Add(sourceTitle, 400, 15, 360, 22);
         Add(source, 400, 40, 360, 28);
 
-        foreach (var box in new[] { wallhavenBox, folderBox, linkBox }) Add(box, 400, 76, 360, 298);
+        foreach (var box in new[] { wallhavenBox, folderBox }) Add(box, 400, 76, 360, 298);
         Put(wallhavenBox, searchLabel, 0, 0, 360, 22);
         Put(wallhavenBox, game, 0, 24, 360, 28);
         categoryLabel.Text = "Category";
@@ -169,9 +174,6 @@ class App : Form
         Put(folderBox, folder, 0, 24, 265, 28);
         var browse = new Button { Text = "Browse..." };
         Put(folderBox, browse, 272, 23, 88, 30);
-
-        Put(linkBox, new Label { Text = "Link that returns an image (https://...)" }, 0, 0, 360, 22);
-        Put(linkBox, link, 0, 24, 360, 28);
 
         info.ForeColor = Color.DimGray;
         Add(info, 400, 76, 360, 66);
@@ -198,25 +200,40 @@ class App : Form
         galleryPreview.SizeMode = PictureBoxSizeMode.Zoom;
         galleryHeading.ForeColor = Ink;
         galleryCount.ForeColor = Muted;
+        favoritesTitle.ForeColor = Ink;
         starPicture.Text = "☆ Save picture";
         starPicture.FlatStyle = FlatStyle.Flat;
         starPicture.FlatAppearance.BorderSize = 0;
         starPicture.BackColor = Violet;
         starPicture.ForeColor = Color.White;
         starPicture.Cursor = Cursors.Hand;
-        openPictures.Text = "Open folder";
-        galleryPage.Controls.AddRange(new Control[] { galleryGrid, galleryPreview, galleryInfo, galleryHeading, galleryCount, starPicture, openPictures });
+        openDownloads.Text = "Open downloads";
+        openFavorites.Text = "Open saved";
+        folderTips.SetToolTip(openDownloads, "Open the folder where Vellpix downloads pictures.");
+        folderTips.SetToolTip(openFavorites, "Open the folder where saved pictures are kept.");
+        galleryPage.Controls.AddRange(new Control[] { galleryGrid, galleryPreview, galleryInfo, galleryHeading, galleryCount, favoritesTitle, favoritesPath, browseFavorites, starPicture, openDownloads, openFavorites });
         starPicture.Click += delegate { ToggleFavorite(); };
-        openPictures.Click += delegate
+        openDownloads.Click += delegate
         {
             try { Directory.CreateDirectory(downloadPath.Text.Trim()); Process.Start(downloadPath.Text.Trim()); }
-            catch (Exception ex) { MessageBox.Show(this, "Could not open the picture folder.\n" + ex.Message, Text); }
+            catch (Exception ex) { MessageBox.Show(this, "Could not open the downloads folder.\n" + ex.Message, Text); }
+        };
+        openFavorites.Click += delegate
+        {
+            try { Directory.CreateDirectory(favoritesPath.Text.Trim()); Process.Start(favoritesPath.Text.Trim()); }
+            catch (Exception ex) { MessageBox.Show(this, "Could not open the saved pictures folder.\n" + ex.Message, Text); }
         };
         browseDownloads.Click += delegate
         {
             using (var d = new FolderBrowserDialog { SelectedPath = downloadPath.Text })
                 if (d.ShowDialog(this) == DialogResult.OK) downloadPath.Text = d.SelectedPath;
         };
+        browseFavorites.Click += delegate
+        {
+            using (var d = new FolderBrowserDialog { SelectedPath = favoritesPath.Text })
+                if (d.ShowDialog(this) == DialogResult.OK) { favoritesPath.Text = d.SelectedPath; CommitFavoritesFolder(); }
+        };
+        favoritesPath.Validated += delegate { CommitFavoritesFolder(); };
 
         Load_();
         Fill();
@@ -340,7 +357,10 @@ class App : Form
         Paint_(save, "\uE74E", Violet);
         Paint_(now, "\uE72C", Field);
         Paint_(remove, "\uE74D", Color.FromArgb(120, 40, 62));
-        Paint_(openPictures, "\uE8B7", Field);
+        Paint_(openDownloads, "", Field);
+        Paint_(openFavorites, "", Field);
+        foreach (var browseButton in settingsPage.Controls.OfType<Button>().Where(b => b.Text == "Browse...")) Paint_(browseButton, "", Field);
+        Paint_(browseFavorites, "", Field);
         foreach (Control c in wallhavenBox.Parent.Controls) if (c == folderBox) foreach (Control b in c.Controls) if (b is Button) Paint_((Button)b, "", Field);
 
         using (var logo = new Bitmap(64, 64))
@@ -386,7 +406,6 @@ class App : Form
         source.Bounds = pageBounds(rightX + 14, 132, inner, 28);
         wallhavenBox.Bounds = pageBounds(rightX + 14, 168, inner, 298);
         folderBox.Bounds = wallhavenBox.Bounds;
-        linkBox.Bounds = wallhavenBox.Bounds;
         info.Bounds = pageBounds(rightX + 14, 168, inner, 66);
 
         searchLabel.Width = categoryLabel.Width = contentLabel.Width = styleLabel.Width = apiKey.Width = (int)Math.Round(inner * zoom);
@@ -399,7 +418,6 @@ class App : Form
         folder.Width = (int)Math.Round((inner - 95) * zoom);
         var browse = folderBox.Controls.OfType<Button>().FirstOrDefault();
         if (browse != null) { browse.Left = (int)Math.Round((inner - 88) * zoom); browse.Width = (int)Math.Round(88 * zoom); }
-        link.Width = (int)Math.Round(inner * zoom);
 
         save.Bounds = ResponsiveBounds(leftX + 14, footerButtonY, (inner - 10) / 2, 34);
         now.Bounds = ResponsiveBounds(leftX + 24 + (inner - 10) / 2, footerButtonY, (inner - 10) / 2, 34);
@@ -409,11 +427,17 @@ class App : Form
         float galleryHeight = galleryPage.ClientSize.Height / zoom;
         galleryHeading.Bounds = ResponsiveBounds(28, 12, Math.Max(180, width * 0.30f), 24);
         galleryCount.Bounds = ResponsiveBounds(28, 34, Math.Max(180, width * 0.30f), 20);
-        galleryGrid.Bounds = ResponsiveBounds(28, 58, Math.Max(180, width * 0.30f), Math.Max(120, galleryHeight - 98));
+        galleryGrid.Bounds = ResponsiveBounds(28, 58, Math.Max(180, width * 0.30f), Math.Max(120, galleryHeight - 184));
+        favoritesTitle.Bounds = ResponsiveBounds(28, galleryHeight - 116, Math.Max(180, width * 0.30f), 20);
+        favoritesPath.Bounds = ResponsiveBounds(28, galleryHeight - 90, Math.Max(90, width * 0.30f - 82), 26);
+        browseFavorites.Bounds = ResponsiveBounds(28 + Math.Max(90, width * 0.30f - 74), galleryHeight - 92, 74, 28);
         galleryPreview.Bounds = ResponsiveBounds(width * 0.34f, 18, width * 0.62f, Math.Max(160, galleryHeight - 78));
         galleryInfo.Bounds = ResponsiveBounds(width * 0.34f, galleryHeight - 50, width * 0.42f, 22);
         starPicture.Bounds = ResponsiveBounds(width * 0.78f, galleryHeight - 56, width * 0.18f, 34);
-        openPictures.Bounds = ResponsiveBounds(28, galleryHeight - 36, Math.Max(180, width * 0.30f), 30);
+        float folderButtonsWidth = Math.Max(180, width * 0.30f);
+        float folderButtonWidth = (folderButtonsWidth - 8) / 2f;
+        openDownloads.Bounds = ResponsiveBounds(28, galleryHeight - 36, folderButtonWidth, 30);
+        openFavorites.Bounds = ResponsiveBounds(28 + folderButtonWidth + 8, galleryHeight - 36, folderButtonWidth, 30);
         Invalidate(new Rectangle(0, 0, ClientSize.Width, ClientSize.Height));
     }
 
@@ -507,12 +531,32 @@ class App : Form
     {
         mode.SelectedItem = saved["mode"]; size.SelectedItem = saved["size"]; game.Text = saved["game"];
         content.SelectedItem = saved["content"]; apiKey.Text = saved["key"];
-        source.SelectedItem = saved["source"]; category.SelectedItem = saved["category"]; style.SelectedItem = saved["style"]; folder.Text = saved["folder"]; link.Text = saved["link"];
-        downloadPath.Text = saved["downloadFolder"]; SetNum(downloadLimit, saved["downloadLimit"]);
+        source.SelectedItem = saved["source"]; category.SelectedItem = saved["category"]; style.SelectedItem = saved["style"]; folder.Text = saved["folder"];
+        downloadPath.Text = saved["downloadFolder"]; favoritesPath.Text = saved["favoritesFolder"]; SetNum(downloadLimit, saved["downloadLimit"]);
         SetNum(count, saved["count"]); SetNum(times, saved["times"]); SetNum(gap, saved["gap"]); SetNum(monthly, saved["monthly"]);
         TimeSpan t;
         if (TimeSpan.TryParse(saved["at"], out t)) at.Value = DateTime.Today + t;
         for (int i = 0; i < 7; i++) days[i].Checked = saved["days"].Length == 7 && saved["days"][i] == '1';
+    }
+
+    void CommitFavoritesFolder()
+    {
+        string path = favoritesPath.Text.Trim();
+        if (path.Length == 0) return;
+        if (SameFolder(path, downloadPath.Text.Trim()))
+        {
+            MessageBox.Show(this, "Choose a different folder so saved pictures stay outside the download limit.", Text);
+            favoritesPath.Text = saved["favoritesFolder"];
+            return;
+        }
+        try
+        {
+            Directory.CreateDirectory(path);
+            saved["favoritesFolder"] = path;
+            if (Installed) Write();
+            if (galleryPage.Visible) RefreshGallery();
+        }
+        catch (Exception ex) { MessageBox.Show(this, "Could not save the saved pictures folder.\n" + ex.Message, Text); }
     }
     static void SetNum(NumericUpDown n, string v)
     {
@@ -528,9 +572,10 @@ class App : Form
             { "days", new string(days.Select(d => d.Checked ? '1' : '0').ToArray()) },
             { "size", (string)size.SelectedItem }, { "game", game.Text.Trim() },
             { "content", (string)content.SelectedItem }, { "key", apiKey.Text.Trim() },
-            { "source", (string)source.SelectedItem }, { "folder", folder.Text.Trim() }, { "link", link.Text.Trim() },
+            { "source", (string)source.SelectedItem }, { "folder", folder.Text.Trim() },
             { "category", (string)category.SelectedItem }, { "style", (string)style.SelectedItem },
-            { "downloadFolder", downloadPath.Text.Trim() }, { "downloadLimit", downloadLimit.Value.ToString() } };
+            { "downloadFolder", downloadPath.Text.Trim() }, { "downloadLimit", downloadLimit.Value.ToString() },
+            { "favoritesFolder", favoritesPath.Text.Trim() } };
     }
 
     void Row(string text, Control c, int y)
@@ -655,12 +700,14 @@ class App : Form
                 last = new DateTime(long.Parse(l[3]), DateTimeKind.Utc);
                 return;
             }
+            bool hasFavoritesFolder = false;
             foreach (var line in l)
             {
                 var p = line.Split(new[] { '=' }, 2);
                 if (p[0] == "last") last = new DateTime(long.Parse(p[1]), DateTimeKind.Utc);
-                else if (saved.ContainsKey(p[0])) saved[p[0]] = p[1];
+                else if (saved.ContainsKey(p[0])) { saved[p[0]] = p[1]; if (p[0] == "favoritesFolder") hasFavoritesFolder = true; }
             }
+            if (!hasFavoritesFolder) saved["favoritesFolder"] = Path.Combine(saved["downloadFolder"], "Favorites");
         }
         catch { }
         if (!Sources.Contains(saved["source"])) saved["source"] = Sources[0]; // a source that was removed
@@ -681,6 +728,7 @@ class App : Form
             saved = Read();
             last = DateTime.MinValue; retryAt = DateTime.MinValue;
             Directory.CreateDirectory(saved["downloadFolder"]);
+            Directory.CreateDirectory(saved["favoritesFolder"]);
             TrimDownloads(saved["downloadFolder"], int.Parse(saved["downloadLimit"]));
             Write();
             if (Installed) { ChangeSaved(); return; }
@@ -702,32 +750,41 @@ class App : Form
     {
         int i = source.SelectedIndex;
         bool wall = i == 0, nsfw = wall && IncludesNsfw((string)content.SelectedItem);
-        wallhavenBox.Visible = i <= 2; folderBox.Visible = i == 4; linkBox.Visible = i == 5;
+        wallhavenBox.Visible = i <= 2; folderBox.Visible = i == 4;
         searchLabel.Text = i == 1 ? "Game name (empty for a random hit)" : i == 2 ? "Search (empty for nebulae)" : "Search (optional)";
         categoryLabel.Visible = category.Visible = contentLabel.Visible = content.Visible = wall;
         styleLabel.Visible = style.Visible = nsfw && category.SelectedIndex != 2; // anime is always drawn
         keyLabel.Visible = apiKey.Visible = getKey.Visible = nsfw;
-        info.Visible = i == 3;
-        info.Text = "Random photography at your screen size. No setup or key needed.";
+        info.Visible = i == 3 || i == 5;
+        info.Text = i == 5 ? "Rotates through the pictures saved in your favorites folder." : "Random photography at your screen size. No setup or key needed.";
         size.Enabled = i == 0 || i == 3;
     }
 
     bool Ready()
     {
         string problem = null;
-        Uri u;
-        if (source.SelectedIndex == 0 && IncludesNsfw((string)content.SelectedItem) && apiKey.Text.Trim().Length == 0)
+        if (downloadPath.Text.Trim().Length == 0)
+            problem = "Choose a folder for downloaded pictures.";
+        else if (favoritesPath.Text.Trim().Length == 0)
+            problem = "Choose a folder for saved pictures.";
+        else if (SameFolder(downloadPath.Text.Trim(), favoritesPath.Text.Trim()))
+            problem = "Choose a different folder for saved pictures so they stay outside the download limit.";
+        else if (source.SelectedIndex == 0 && IncludesNsfw((string)content.SelectedItem) && apiKey.Text.Trim().Length == 0)
             problem = "Enter your Wallhaven API key to include NSFW results.";
         else if (source.SelectedIndex == 0 && IncludesNsfw((string)content.SelectedItem) && Blocked(game.Text))
             problem = "That search term isn't allowed with NSFW.";
         else if (source.SelectedIndex == 4 && !Directory.Exists(folder.Text.Trim()))
             problem = "Choose a folder that exists.";
-        else if (source.SelectedIndex == 5 && !(Uri.TryCreate(link.Text.Trim(), UriKind.Absolute, out u) && (u.Scheme == "http" || u.Scheme == "https")))
-            problem = "Enter a link starting with http:// or https://";
-        else if (downloadPath.Text.Trim().Length == 0)
-            problem = "Choose a folder for downloaded pictures.";
+        else if (source.SelectedIndex == 5 && (!Directory.Exists(favoritesPath.Text.Trim()) || !Directory.GetFiles(favoritesPath.Text.Trim()).Any(IsPictureFile)))
+            problem = "Save at least one picture in your favorites folder first.";
         if (problem != null) MessageBox.Show(problem, Text);
         return problem == null;
+    }
+
+    static bool SameFolder(string a, string b)
+    {
+        try { return string.Equals(Path.GetFullPath(a).TrimEnd(Path.DirectorySeparatorChar), Path.GetFullPath(b).TrimEnd(Path.DirectorySeparatorChar), StringComparison.OrdinalIgnoreCase); }
+        catch { return string.Equals(a, b, StringComparison.OrdinalIgnoreCase); }
     }
 
     static bool Blocked(string text)
@@ -811,6 +868,7 @@ class App : Form
     static void Apply(Dictionary<string, string> c, string res)
     {
         if (c["source"] == Sources[4]) { SetWallpaper(FromFolder(c["folder"])); return; }
+        if (c["source"] == Sources[5]) { SetWallpaper(FromFolder(c["favoritesFolder"])); return; }
         string file;
         using (var web = new WebClient())
         {
@@ -818,7 +876,6 @@ class App : Form
             var url = from == Sources[1] ? SteamUrl(web, c["game"])
                 : from == Sources[2] ? NasaUrl(web, c["game"])
                 : from == Sources[3] ? "https://picsum.photos/" + res.Replace('x', '/')
-                : from == Sources[5] ? c["link"]
                 : WallhavenUrl(web, c, res);
             web.Headers.Remove("X-API-Key"); // only the search needs it
             web.Headers["User-Agent"] = Name_;
@@ -835,8 +892,6 @@ class App : Form
         TrimDownloads(folder, limit);
     }
 
-    static string FavoriteDirectory(string folder) { return Path.Combine(folder, "Favorites"); }
-
     static void TrimDownloads(string folder, int limit)
     {
         if (!Directory.Exists(folder)) return;
@@ -848,6 +903,7 @@ class App : Form
     void RefreshGallery()
     {
         string folder = downloadPath.Text.Trim();
+        string savedFolder = favoritesPath.Text.Trim();
         galleryFiles.Clear();
         foreach (Control old in galleryGrid.Controls)
         {
@@ -859,13 +915,12 @@ class App : Form
         if (Directory.Exists(folder))
         {
             var files = Directory.GetFiles(folder, "vp-*", SearchOption.TopDirectoryOnly).ToList();
-            var favorites = FavoriteDirectory(folder);
-            if (Directory.Exists(favorites)) files.AddRange(Directory.GetFiles(favorites, "vp-*", SearchOption.TopDirectoryOnly));
-            galleryFiles = files.Where(f => new[] { ".jpg", ".jpeg", ".png", ".bmp" }.Contains(Path.GetExtension(f).ToLowerInvariant()))
-                .OrderByDescending(f => File.GetLastWriteTimeUtc(f)).ToList();
-            foreach (var file in galleryFiles) AddGalleryTile(file, folder);
+            if (Directory.Exists(savedFolder)) files.AddRange(Directory.GetFiles(savedFolder, "*", SearchOption.TopDirectoryOnly).Where(IsPictureFile));
+            galleryFiles = files.Where(IsPictureFile)
+                .Distinct(StringComparer.OrdinalIgnoreCase).OrderByDescending(f => File.GetLastWriteTimeUtc(f)).ToList();
+            foreach (var file in galleryFiles) AddGalleryTile(file, savedFolder);
         }
-        int savedCount = galleryFiles.Count(f => IsFavorite(f, folder));
+        int savedCount = galleryFiles.Count(f => IsFavorite(f, savedFolder));
         galleryCount.Text = galleryFiles.Count + " pictures  ·  " + savedCount + " saved";
         if (galleryFiles.Count == 0)
         {
@@ -897,9 +952,14 @@ class App : Form
         galleryGrid.Controls.Add(tile);
     }
 
-    static bool IsFavorite(string path, string folder)
+    static bool IsFavorite(string path, string favoritesFolder)
     {
-        return string.Equals(Path.GetDirectoryName(path), FavoriteDirectory(folder), StringComparison.OrdinalIgnoreCase);
+        return string.Equals(Path.GetDirectoryName(path), favoritesFolder, StringComparison.OrdinalIgnoreCase);
+    }
+
+    static bool IsPictureFile(string path)
+    {
+        return new[] { ".jpg", ".jpeg", ".png", ".bmp" }.Contains(Path.GetExtension(path).ToLowerInvariant());
     }
 
     void SelectGalleryFile(string file)
@@ -916,8 +976,8 @@ class App : Form
                 if (galleryPreview.Image != null) galleryPreview.Image.Dispose();
                 galleryPreview.Image = next;
             }
-            string folder = downloadPath.Text.Trim();
-            bool favorite = IsFavorite(file, folder);
+            string favoritesFolder = favoritesPath.Text.Trim();
+            bool favorite = IsFavorite(file, favoritesFolder);
             starPicture.Text = favorite ? "★ Saved" : "☆ Save picture";
             starPicture.Enabled = true;
             var info = new FileInfo(file);
@@ -930,13 +990,16 @@ class App : Form
     {
         if (string.IsNullOrEmpty(gallerySelectedFile)) return;
         string folder = downloadPath.Text.Trim();
+        string favoritesFolder = favoritesPath.Text.Trim();
         string file = gallerySelectedFile;
         try
         {
-            bool favorite = IsFavorite(file, folder);
-            string targetFolder = favorite ? folder : FavoriteDirectory(folder);
+            bool favorite = IsFavorite(file, favoritesFolder);
+            string targetFolder = favorite ? folder : favoritesFolder;
             Directory.CreateDirectory(targetFolder);
-            string target = Path.Combine(targetFolder, Path.GetFileName(file));
+            string targetName = favorite && !Path.GetFileName(file).StartsWith("vp-", StringComparison.OrdinalIgnoreCase)
+                ? "vp-" + DateTime.UtcNow.Ticks + Path.GetExtension(file) : Path.GetFileName(file);
+            string target = Path.Combine(targetFolder, targetName);
             File.Move(file, target);
             if (favorite) TrimDownloads(folder, int.Parse(saved["downloadLimit"]));
             RefreshGallery();
