@@ -1197,7 +1197,7 @@ class App : Form
         File.WriteAllLines(WallpaperBackup, new[] { Path.GetFileName(backup), style, tile });
     }
 
-    static bool RestoreWallpaper()
+    static bool RestoreWallpaper(string downloadFolder)
     {
         if (!File.Exists(WallpaperBackup)) return false;
         var lines = File.ReadAllLines(WallpaperBackup);
@@ -1205,9 +1205,16 @@ class App : Form
         string fileName = Path.GetFileName(lines[0]);
         string file = Path.Combine(Home, fileName);
         if (!File.Exists(file)) throw new Exception("The saved wallpaper file is missing.");
+        Directory.CreateDirectory(downloadFolder);
+        string restored = Path.Combine(downloadFolder, "original-wallpaper-" + Guid.NewGuid().ToString("N") + Path.GetExtension(file));
+        File.Copy(file, restored);
         using (var k = Registry.CurrentUser.OpenSubKey(@"Control Panel\Desktop", true))
             if (k != null) { k.SetValue("WallpaperStyle", lines[1]); k.SetValue("TileWallpaper", lines[2]); }
-        if (!SystemParametersInfo(20, 0, file, 3)) throw new Exception("Windows could not restore the saved wallpaper.");
+        if (!SystemParametersInfo(20, 0, restored, 3))
+        {
+            try { File.Delete(restored); } catch { }
+            throw new Exception("Windows could not restore the saved wallpaper.");
+        }
         return true;
     }
 
@@ -1219,7 +1226,7 @@ class App : Form
         {
             try
             {
-                if (!RestoreWallpaper())
+                if (!RestoreWallpaper(saved["downloadFolder"]))
                     MessageBox.Show(this, "No saved wallpaper backup was found. Vellpix will still be uninstalled.", Text, MessageBoxButtons.OK, MessageBoxIcon.Information);
             }
             catch (Exception ex)
@@ -1231,7 +1238,7 @@ class App : Form
         using (var k = Registry.CurrentUser.OpenSubKey(RunKey, true)) if (k != null) k.DeleteValue(Name_, false);
         try { File.Delete(Shortcut); File.Delete(Config); } catch { }
         // delete the exe after this process has closed
-        Process.Start(new ProcessStartInfo("cmd.exe", "/c ping 127.0.0.1 -n 4 >nul & del \"" + Exe + "\" & del /q \"" + Path.Combine(Home, "original-wallpaper.*") + "\" & rmdir \"" + Home + "\"")
+        Process.Start(new ProcessStartInfo("cmd.exe", "/c ping 127.0.0.1 -n 4 >nul & del \"" + Exe + "\" & rmdir /s /q \"" + Home + "\"")
             { CreateNoWindow = true, UseShellExecute = false, WorkingDirectory = Path.GetTempPath() });
         quitting = true; Close();
     }

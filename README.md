@@ -49,7 +49,7 @@ Vellpix registers itself to start at sign-in in the current user's Windows Run k
 
 ## Uninstall
 
-Open the installed app and press **Uninstall**. Vellpix asks whether to restore the wallpaper that was active before installation. Choosing **Yes** restores it and uninstalls Vellpix; **No** uninstalls while leaving the current wallpaper in place; **Cancel** keeps Vellpix installed. The installed executable, settings file, wallpaper backup, Start menu shortcut, and sign-in entry are removed. Downloaded and starred pictures are kept in their selected folders.
+Open the installed app and press **Uninstall**. Vellpix asks whether to restore the wallpaper that was active before installation. Choosing **Yes** copies it into the selected download folder under a unique name, restores it, and uninstalls Vellpix; **No** uninstalls while leaving the current wallpaper in place; **Cancel** keeps Vellpix installed. The installed executable, settings file, wallpaper backup, Start menu shortcut, and sign-in entry are removed. Downloaded and starred pictures are kept in their selected folders.
 
 ## Build from source
 
