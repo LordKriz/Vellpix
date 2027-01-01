@@ -28,13 +28,13 @@ class App : Form
     static readonly string Home = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), Name_);
     static readonly string Exe = Path.Combine(Home, Name_ + ".exe");
     static readonly string Config = Path.Combine(Home, "settings.txt");
-    static readonly string Pictures = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyPictures), "Vellpix");
+    static readonly string DefaultPictures = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyPictures), "Vellpix");
     static readonly string Shortcut = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Programs), "Vellpix.url");
 
     [DllImport("user32.dll")] static extern bool SetProcessDPIAware();
 
     static readonly string[] Modes = { "Every few minutes", "Every few hours", "Daily", "Weekly", "Monthly" };
-    static readonly string[] Sizes = { "Auto (my screen)", "1280x720 (HD)", "1366x768 (laptop)", "1600x900 (HD+)", "1920x1080 (Full HD)",
+    static readonly string[] Sizes = { "Auto (my screen)", "All screen sizes", "1280x720 (HD)", "1366x768 (laptop)", "1600x900 (HD+)", "1920x1080 (Full HD)",
         "2560x1440 (2K / QHD)", "2560x1080 (ultrawide)", "3440x1440 (ultrawide QHD)", "3840x2160 (4K)" };
 
     static readonly string[] Contents = {
@@ -66,6 +66,17 @@ class App : Form
     TextBox game = new TextBox();
     Label status = new Label();
     Button save = new Button(), now = new Button(), remove = new Button();
+    Panel tabStrip = new Panel(), settingsPage = new Panel(), galleryPage = new Panel();
+    Button settingsTab = new Button(), galleryTab = new Button();
+    Label downloadTitle = new Label { Text = "Download folder" }, limitTitle = new Label { Text = "Maximum downloaded pictures" };
+    TextBox downloadPath = new TextBox();
+    NumericUpDown downloadLimit = Num(1, 9999);
+    FlowLayoutPanel galleryGrid = new FlowLayoutPanel();
+    PictureBox galleryPreview = new PictureBox();
+    Button starPicture = new Button(), openPictures = new Button();
+    Label galleryInfo = new Label(), galleryHeading = new Label { Text = "YOUR PICTURES" }, galleryCount = new Label();
+    List<string> galleryFiles = new List<string>();
+    string gallerySelectedFile;
     NotifyIcon tray = new NotifyIcon();
     System.Windows.Forms.Timer timer = new System.Windows.Forms.Timer();
 
@@ -75,7 +86,8 @@ class App : Form
         { "at", "09:00" }, { "days", "1000000" }, { "size", Sizes[0] }, { "game", "" },
         { "content", Contents[0] }, { "key", "" },
         { "source", Sources[0] }, { "folder", "" }, { "link", "" },
-        { "category", Categories[3] }, { "style", Styles[0] } };
+        { "category", Categories[3] }, { "style", Styles[0] },
+        { "downloadFolder", DefaultPictures }, { "downloadLimit", "30" } };
     DateTime last = DateTime.MinValue, retryAt = DateTime.MinValue;
     bool busy, hidden, quitting, layoutReady;
 
@@ -101,6 +113,24 @@ class App : Form
         MinimumSize = new Size(760, 600);
         StartPosition = FormStartPosition.CenterScreen;
 
+        settingsPage.BackColor = galleryPage.BackColor = Card;
+        tabStrip.BackColor = Back;
+        settingsTab.Text = "Settings";
+        galleryTab.Text = "Downloaded pictures";
+        foreach (var b in new[] { settingsTab, galleryTab })
+        {
+            b.FlatStyle = FlatStyle.Flat; b.FlatAppearance.BorderSize = 0; b.Font = new Font("Segoe UI Semibold", 9.5f);
+            b.Cursor = Cursors.Hand; b.Height = 38;
+        }
+        settingsTab.Click += delegate { SelectPage(false); };
+        galleryTab.Click += delegate { SelectPage(true); };
+        tabStrip.Controls.AddRange(new Control[] { settingsTab, galleryTab });
+        Controls.Add(settingsPage);
+        Controls.Add(galleryPage);
+        Controls.Add(tabStrip);
+        galleryPage.Visible = false;
+        SelectPage(false);
+
         Add(scheduleTitle, 20, 15, 360, 22);
         Add(mode, 20, 40, 360, 28);
         Add(options, 20, 76, 360, 100);
@@ -108,6 +138,12 @@ class App : Form
         Add(preview, 20, 180, 360, 44);
         Add(screenTitle, 20, 230, 360, 22);
         Add(size, 20, 254, 360, 28);
+        Add(downloadTitle, 20, 290, 360, 22);
+        Add(downloadPath, 20, 314, 265, 28);
+        var browseDownloads = new Button { Text = "Browse..." };
+        Add(browseDownloads, 292, 313, 88, 30);
+        Add(limitTitle, 20, 350, 245, 22);
+        Add(downloadLimit, 270, 346, 110, 28);
         Add(sourceTitle, 400, 15, 360, 22);
         Add(source, 400, 40, 360, 28);
 
@@ -154,6 +190,33 @@ class App : Form
         remove.Text = "Uninstall"; remove.Visible = Installed;
         Add(remove, 660, 430, 100, 28);
         AcceptButton = save;
+
+        galleryGrid.AutoScroll = true;
+        galleryGrid.WrapContents = true;
+        galleryGrid.FlowDirection = FlowDirection.LeftToRight;
+        galleryGrid.BackColor = Back;
+        galleryPreview.SizeMode = PictureBoxSizeMode.Zoom;
+        galleryHeading.ForeColor = Ink;
+        galleryCount.ForeColor = Muted;
+        starPicture.Text = "☆ Save picture";
+        starPicture.FlatStyle = FlatStyle.Flat;
+        starPicture.FlatAppearance.BorderSize = 0;
+        starPicture.BackColor = Violet;
+        starPicture.ForeColor = Color.White;
+        starPicture.Cursor = Cursors.Hand;
+        openPictures.Text = "Open folder";
+        galleryPage.Controls.AddRange(new Control[] { galleryGrid, galleryPreview, galleryInfo, galleryHeading, galleryCount, starPicture, openPictures });
+        starPicture.Click += delegate { ToggleFavorite(); };
+        openPictures.Click += delegate
+        {
+            try { Directory.CreateDirectory(downloadPath.Text.Trim()); Process.Start(downloadPath.Text.Trim()); }
+            catch (Exception ex) { MessageBox.Show(this, "Could not open the picture folder.\n" + ex.Message, Text); }
+        };
+        browseDownloads.Click += delegate
+        {
+            using (var d = new FolderBrowserDialog { SelectedPath = downloadPath.Text })
+                if (d.ShowDialog(this) == DialogResult.OK) downloadPath.Text = d.SelectedPath;
+        };
 
         Load_();
         Fill();
@@ -259,25 +322,25 @@ class App : Form
     void Skin()
     {
         zoom = ClientSize.Width / 780f;
-        foreach (Control c in Controls)
-        {
-            c.Left += (int)((c.Left >= 390 * zoom ? 32 : 8) * zoom);
-            c.Top += (int)(92 * zoom);
-        }
         ClientSize = new Size((int)(820 * zoom), (int)(566 * zoom));
         BackColor = Back; ForeColor = Ink; DoubleBuffered = true;
 
         StyleAll(this);
+        settingsPage.BackColor = galleryPage.BackColor = Card;
+        StyleAll(settingsPage);
+        StyleAll(galleryPage);
         foreach (var c in new Control[] { count, times, gap, monthly, at }) Style(c);
         foreach (var d in days) Style(d);
         Glyph(searchLabel, "\uE721"); Glyph(categoryLabel, "\uE8EC"); Glyph(contentLabel, "\uEA18");
         Glyph(styleLabel, "\uE790"); Glyph(keyLabel, "\uE8D7"); Glyph(preview, "\uE946"); Glyph(info, "\uE946");
         preview.ForeColor = info.ForeColor = Muted;
-        status.BackColor = remove.BackColor = Back; status.ForeColor = Cyan;
+        status.BackColor = Color.Transparent; status.ForeColor = Cyan;
+        remove.BackColor = Back;
         getKey.LinkColor = Cyan;
         Paint_(save, "\uE74E", Violet);
         Paint_(now, "\uE72C", Field);
         Paint_(remove, "\uE74D", Color.FromArgb(120, 40, 62));
+        Paint_(openPictures, "\uE8B7", Field);
         foreach (Control c in wallhavenBox.Parent.Controls) if (c == folderBox) foreach (Control b in c.Controls) if (b is Button) Paint_((Button)b, "", Field);
 
         using (var logo = new Bitmap(64, 64))
@@ -299,20 +362,32 @@ class App : Form
         float width = ClientSize.Width / zoom, height = ClientSize.Height / zoom;
         float colWidth = Math.Max(300, (width - 42) / 2f);
         float leftX = 14, rightX = leftX + colWidth + 16, inner = colWidth - 28;
-        float footerButtonY = height - 88;
-        scheduleTitle.Bounds = ResponsiveBounds(leftX + 14, 107, inner, 22);
-        mode.Bounds = ResponsiveBounds(leftX + 14, 132, inner, 28);
-        options.Bounds = ResponsiveBounds(leftX + 14, 168, inner, 100);
-        preview.Bounds = ResponsiveBounds(leftX + 14, 272, inner, 44);
-        screenTitle.Bounds = ResponsiveBounds(leftX + 14, 322, inner, 22);
-        size.Bounds = ResponsiveBounds(leftX + 14, 346, inner, 28);
+        Func<float, float, float, float, Rectangle> pageBounds = (x, y, w, h) => ResponsiveBounds(x, y - 104, w, h);
+        tabStrip.Bounds = ResponsiveBounds(12, 82, width - 24, 38);
+        settingsTab.Bounds = ResponsiveBounds(0, 0, 154, 38);
+        galleryTab.Bounds = ResponsiveBounds(154, 0, 190, 38);
+        settingsPage.Bounds = galleryPage.Bounds = ResponsiveBounds(12, 120, width - 24, height - 130);
+        float pageHeight = settingsPage.ClientSize.Height / zoom;
+        float footerButtonY = pageHeight - 60;
+        scheduleTitle.Bounds = pageBounds(leftX + 14, 107, inner, 22);
+        mode.Bounds = pageBounds(leftX + 14, 132, inner, 28);
+        options.Bounds = pageBounds(leftX + 14, 168, inner, 100);
+        preview.Bounds = pageBounds(leftX + 14, 272, inner, 44);
+        screenTitle.Bounds = pageBounds(leftX + 14, 322, inner, 22);
+        size.Bounds = pageBounds(leftX + 14, 346, inner, 28);
+        downloadTitle.Bounds = pageBounds(leftX + 14, 382, inner, 22);
+        downloadPath.Bounds = pageBounds(leftX + 14, 406, inner - 96, 28);
+        var browseDownloads = settingsPage.Controls.OfType<Button>().FirstOrDefault(b => b.Text == "Browse...");
+        if (browseDownloads != null) browseDownloads.Bounds = pageBounds(leftX + inner - 74, 405, 88, 30);
+        limitTitle.Bounds = pageBounds(leftX + 14, 442, inner - 120, 22);
+        downloadLimit.Bounds = pageBounds(leftX + inner - 94, 438, 108, 28);
 
-        sourceTitle.Bounds = ResponsiveBounds(rightX + 14, 107, inner, 22);
-        source.Bounds = ResponsiveBounds(rightX + 14, 132, inner, 28);
-        wallhavenBox.Bounds = ResponsiveBounds(rightX + 14, 168, inner, 298);
+        sourceTitle.Bounds = pageBounds(rightX + 14, 107, inner, 22);
+        source.Bounds = pageBounds(rightX + 14, 132, inner, 28);
+        wallhavenBox.Bounds = pageBounds(rightX + 14, 168, inner, 298);
         folderBox.Bounds = wallhavenBox.Bounds;
         linkBox.Bounds = wallhavenBox.Bounds;
-        info.Bounds = ResponsiveBounds(rightX + 14, 168, inner, 66);
+        info.Bounds = pageBounds(rightX + 14, 168, inner, 66);
 
         searchLabel.Width = categoryLabel.Width = contentLabel.Width = styleLabel.Width = apiKey.Width = (int)Math.Round(inner * zoom);
         game.Width = category.Width = content.Width = style.Width = (int)Math.Round(inner * zoom);
@@ -328,8 +403,17 @@ class App : Form
 
         save.Bounds = ResponsiveBounds(leftX + 14, footerButtonY, (inner - 10) / 2, 34);
         now.Bounds = ResponsiveBounds(leftX + 24 + (inner - 10) / 2, footerButtonY, (inner - 10) / 2, 34);
-        status.Bounds = ResponsiveBounds(leftX + 14, height - 44, inner, 22);
-        remove.Bounds = ResponsiveBounds(rightX + colWidth - 114, height - 48, 100, 28);
+        status.Bounds = ResponsiveBounds(leftX + 14, pageHeight - 22, inner, 22);
+        remove.Bounds = ResponsiveBounds(rightX + colWidth - 114, pageHeight - 28, 100, 28);
+
+        float galleryHeight = galleryPage.ClientSize.Height / zoom;
+        galleryHeading.Bounds = ResponsiveBounds(28, 12, Math.Max(180, width * 0.30f), 24);
+        galleryCount.Bounds = ResponsiveBounds(28, 34, Math.Max(180, width * 0.30f), 20);
+        galleryGrid.Bounds = ResponsiveBounds(28, 58, Math.Max(180, width * 0.30f), Math.Max(120, galleryHeight - 98));
+        galleryPreview.Bounds = ResponsiveBounds(width * 0.34f, 18, width * 0.62f, Math.Max(160, galleryHeight - 78));
+        galleryInfo.Bounds = ResponsiveBounds(width * 0.34f, galleryHeight - 50, width * 0.42f, 22);
+        starPicture.Bounds = ResponsiveBounds(width * 0.78f, galleryHeight - 56, width * 0.18f, 34);
+        openPictures.Bounds = ResponsiveBounds(28, galleryHeight - 36, Math.Max(180, width * 0.30f), 30);
         Invalidate(new Rectangle(0, 0, ClientSize.Width, ClientSize.Height));
     }
 
@@ -337,6 +421,20 @@ class App : Form
     {
         base.OnResize(e);
         if (layoutReady) LayoutResponsive();
+    }
+
+    void SelectPage(bool showGallery)
+    {
+        settingsPage.Visible = !showGallery;
+        galleryPage.Visible = showGallery;
+        tabStrip.BringToFront();
+        settingsTab.BackColor = showGallery ? Card : Violet;
+        settingsTab.ForeColor = showGallery ? Muted : Color.White;
+        galleryTab.BackColor = showGallery ? Violet : Card;
+        galleryTab.ForeColor = showGallery ? Color.White : Muted;
+        settingsTab.FlatAppearance.MouseOverBackColor = showGallery ? Field : ControlPaint.Light(Violet, 0.15f);
+        galleryTab.FlatAppearance.MouseOverBackColor = showGallery ? ControlPaint.Light(Violet, 0.15f) : Field;
+        if (showGallery) RefreshGallery();
     }
 
     static GraphicsPath Round(Rectangle r, int d)
@@ -385,7 +483,7 @@ class App : Form
             using (var edge = new Pen(Field)) { g.FillPath(fill, p); g.DrawPath(edge, p); }
     }
 
-    void Add(Control c, int x, int y, int w, int h) { c.SetBounds(x, y, w, h); Controls.Add(c); }
+    void Add(Control c, int x, int y, int w, int h) { c.SetBounds(x, y, w, h); settingsPage.Controls.Add(c); }
 
     protected override void SetVisibleCore(bool value)
     {
@@ -394,6 +492,8 @@ class App : Form
     }
 
     void Reveal() { hidden = false; Show(); WindowState = FormWindowState.Normal; Activate(); }
+
+    public void AllowCloseForUpdate() { quitting = true; }
 
     protected override void OnFormClosing(FormClosingEventArgs e)
     {
@@ -408,6 +508,7 @@ class App : Form
         mode.SelectedItem = saved["mode"]; size.SelectedItem = saved["size"]; game.Text = saved["game"];
         content.SelectedItem = saved["content"]; apiKey.Text = saved["key"];
         source.SelectedItem = saved["source"]; category.SelectedItem = saved["category"]; style.SelectedItem = saved["style"]; folder.Text = saved["folder"]; link.Text = saved["link"];
+        downloadPath.Text = saved["downloadFolder"]; SetNum(downloadLimit, saved["downloadLimit"]);
         SetNum(count, saved["count"]); SetNum(times, saved["times"]); SetNum(gap, saved["gap"]); SetNum(monthly, saved["monthly"]);
         TimeSpan t;
         if (TimeSpan.TryParse(saved["at"], out t)) at.Value = DateTime.Today + t;
@@ -428,7 +529,8 @@ class App : Form
             { "size", (string)size.SelectedItem }, { "game", game.Text.Trim() },
             { "content", (string)content.SelectedItem }, { "key", apiKey.Text.Trim() },
             { "source", (string)source.SelectedItem }, { "folder", folder.Text.Trim() }, { "link", link.Text.Trim() },
-            { "category", (string)category.SelectedItem }, { "style", (string)style.SelectedItem } };
+            { "category", (string)category.SelectedItem }, { "style", (string)style.SelectedItem },
+            { "downloadFolder", downloadPath.Text.Trim() }, { "downloadLimit", downloadLimit.Value.ToString() } };
     }
 
     void Row(string text, Control c, int y)
@@ -578,6 +680,8 @@ class App : Form
         {
             saved = Read();
             last = DateTime.MinValue; retryAt = DateTime.MinValue;
+            Directory.CreateDirectory(saved["downloadFolder"]);
+            TrimDownloads(saved["downloadFolder"], int.Parse(saved["downloadLimit"]));
             Write();
             if (Installed) { ChangeSaved(); return; }
 
@@ -620,6 +724,8 @@ class App : Form
             problem = "Choose a folder that exists.";
         else if (source.SelectedIndex == 5 && !(Uri.TryCreate(link.Text.Trim(), UriKind.Absolute, out u) && (u.Scheme == "http" || u.Scheme == "https")))
             problem = "Enter a link starting with http:// or https://";
+        else if (downloadPath.Text.Trim().Length == 0)
+            problem = "Choose a folder for downloaded pictures.";
         if (problem != null) MessageBox.Show(problem, Text);
         return problem == null;
     }
@@ -643,7 +749,7 @@ class App : Form
         busy = true; now.Enabled = false; status.Text = "Downloading...";
         var bounds = Screen.PrimaryScreen.Bounds;
         var screen = c["size"];
-        var res = screen == Sizes[0] ? bounds.Width + "x" + bounds.Height : screen.Split(new[] { ' ' })[0];
+        var res = screen == Sizes[0] || screen == Sizes[1] ? bounds.Width + "x" + bounds.Height : screen.Split(new[] { ' ' })[0];
         ThreadPool.QueueUserWorkItem(delegate
         {
             string message; bool ok = false;
@@ -654,7 +760,7 @@ class App : Form
                 BeginInvoke((Action)delegate
                 {
                     busy = false; now.Enabled = true; status.Text = message;
-                    if (ok) { last = DateTime.UtcNow; retryAt = DateTime.MinValue; if (Installed) try { Write(); } catch { } }
+                    if (ok) { last = DateTime.UtcNow; retryAt = DateTime.MinValue; if (Installed) try { Write(); } catch { } if (galleryPage.Visible) RefreshGallery(); }
                     else retryAt = DateTime.UtcNow.AddMinutes(5);
                 });
             }
@@ -678,7 +784,7 @@ class App : Form
             web.Headers["X-API-Key"] = key;
             query += " -loli -shota -teen -schoolgirl"; // adults only
         }
-        var url = "https://wallhaven.cc/api/v1/search?q=" + Uri.EscapeDataString(query) + "&categories=" + cats + "&purity=" + purity + "&sorting=random&" + filter;
+        var url = "https://wallhaven.cc/api/v1/search?q=" + Uri.EscapeDataString(query) + "&categories=" + cats + "&purity=" + purity + "&sorting=random" + (filter.Length == 0 ? "" : "&" + filter);
         string body;
         try { body = web.DownloadString(url); }
         catch (WebException ex)
@@ -695,8 +801,8 @@ class App : Form
     {
         var data = new List<Dictionary<string, object>>();
         foreach (var cats in categories)
-            data.AddRange(Search(web, query, cats, "resolutions=" + res, rating, key));
-        if (data.Count == 0)
+            data.AddRange(Search(web, query, cats, res.Length == 0 ? "" : "resolutions=" + res, rating, key));
+        if (res.Length != 0 && data.Count == 0)
             foreach (var cats in categories)
                 data.AddRange(Search(web, query, cats, "atleast=" + res, rating, key));
         return data.GroupBy(x => x.ContainsKey("id") ? Convert.ToString(x["id"]) : (string)x["path"]).Select(x => x.First()).ToList();
@@ -718,14 +824,125 @@ class App : Form
             web.Headers["User-Agent"] = Name_;
             var data = web.DownloadData(url);
             var ext = ImageExtension(data);
-            Directory.CreateDirectory(Pictures);
-            file = Path.Combine(Pictures, "vp-" + DateTime.UtcNow.Ticks + ext);
+            var pictureFolder = c.ContainsKey("downloadFolder") && c["downloadFolder"].Length > 0 ? c["downloadFolder"] : DefaultPictures;
+            Directory.CreateDirectory(pictureFolder);
+            file = Path.Combine(pictureFolder, "vp-" + DateTime.UtcNow.Ticks + ext);
             File.WriteAllBytes(file, data);
         }
         SetWallpaper(file);
-        // keep only the newest 30 downloads
-        foreach (var old in new DirectoryInfo(Pictures).GetFiles("vp-*").OrderByDescending(f => f.LastWriteTimeUtc).Skip(30))
+        var folder = c.ContainsKey("downloadFolder") && c["downloadFolder"].Length > 0 ? c["downloadFolder"] : DefaultPictures;
+        var limit = c.ContainsKey("downloadLimit") ? int.Parse(c["downloadLimit"]) : 30;
+        TrimDownloads(folder, limit);
+    }
+
+    static string FavoriteDirectory(string folder) { return Path.Combine(folder, "Favorites"); }
+
+    static void TrimDownloads(string folder, int limit)
+    {
+        if (!Directory.Exists(folder)) return;
+        foreach (var old in new DirectoryInfo(folder).GetFiles("vp-*", SearchOption.TopDirectoryOnly)
+            .OrderByDescending(f => f.LastWriteTimeUtc).Skip(Math.Max(1, limit)))
             try { old.Delete(); } catch { }
+    }
+
+    void RefreshGallery()
+    {
+        string folder = downloadPath.Text.Trim();
+        galleryFiles.Clear();
+        foreach (Control old in galleryGrid.Controls)
+        {
+            var image = old.Controls.OfType<PictureBox>().FirstOrDefault();
+            if (image != null && image.Image != null) { image.Image.Dispose(); image.Image = null; }
+            old.Dispose();
+        }
+        galleryGrid.Controls.Clear();
+        if (Directory.Exists(folder))
+        {
+            var files = Directory.GetFiles(folder, "vp-*", SearchOption.TopDirectoryOnly).ToList();
+            var favorites = FavoriteDirectory(folder);
+            if (Directory.Exists(favorites)) files.AddRange(Directory.GetFiles(favorites, "vp-*", SearchOption.TopDirectoryOnly));
+            galleryFiles = files.Where(f => new[] { ".jpg", ".jpeg", ".png", ".bmp" }.Contains(Path.GetExtension(f).ToLowerInvariant()))
+                .OrderByDescending(f => File.GetLastWriteTimeUtc(f)).ToList();
+            foreach (var file in galleryFiles) AddGalleryTile(file, folder);
+        }
+        int savedCount = galleryFiles.Count(f => IsFavorite(f, folder));
+        galleryCount.Text = galleryFiles.Count + " pictures  ·  " + savedCount + " saved";
+        if (galleryFiles.Count == 0)
+        {
+            galleryInfo.Text = "No downloaded pictures yet.";
+            starPicture.Enabled = false;
+            gallerySelectedFile = null;
+            if (galleryPreview.Image != null) { galleryPreview.Image.Dispose(); galleryPreview.Image = null; }
+        }
+        else SelectGalleryFile(galleryFiles[0]);
+    }
+
+    void AddGalleryTile(string file, string folder)
+    {
+        var tile = new Panel { Width = 112, Height = 84, Margin = new Padding(4), Padding = new Padding(2), BackColor = Field, Tag = file, Cursor = Cursors.Hand };
+        var image = new PictureBox { Dock = DockStyle.Fill, SizeMode = PictureBoxSizeMode.Zoom, BackColor = Back, Cursor = Cursors.Hand, Tag = file };
+        try { using (var sourceImage = Image.FromFile(file)) image.Image = new Bitmap(sourceImage, new Size(108, 80)); }
+        catch { }
+        image.Click += delegate { SelectGalleryFile(file); };
+        tile.Click += delegate { SelectGalleryFile(file); };
+        tile.Controls.Add(image);
+        if (IsFavorite(file, folder))
+        {
+            var marker = new Label { Text = "★", AutoSize = false, TextAlign = ContentAlignment.MiddleCenter, Bounds = new Rectangle(82, 2, 22, 22),
+                BackColor = Color.FromArgb(220, 25, 28, 48), ForeColor = Color.Gold, Font = new Font("Segoe UI", 10, FontStyle.Bold), Cursor = Cursors.Hand };
+            marker.Click += delegate { SelectGalleryFile(file); };
+            tile.Controls.Add(marker);
+            marker.BringToFront();
+        }
+        galleryGrid.Controls.Add(tile);
+    }
+
+    static bool IsFavorite(string path, string folder)
+    {
+        return string.Equals(Path.GetDirectoryName(path), FavoriteDirectory(folder), StringComparison.OrdinalIgnoreCase);
+    }
+
+    void SelectGalleryFile(string file)
+    {
+        if (string.IsNullOrEmpty(file) || !File.Exists(file)) return;
+        gallerySelectedFile = file;
+        foreach (Control c in galleryGrid.Controls)
+            if (c is Panel) c.BackColor = string.Equals(Convert.ToString(c.Tag), file, StringComparison.OrdinalIgnoreCase) ? Violet : Field;
+        try
+        {
+            using (var sourceImage = Image.FromFile(file))
+            {
+                var next = new Bitmap(sourceImage);
+                if (galleryPreview.Image != null) galleryPreview.Image.Dispose();
+                galleryPreview.Image = next;
+            }
+            string folder = downloadPath.Text.Trim();
+            bool favorite = IsFavorite(file, folder);
+            starPicture.Text = favorite ? "★ Saved" : "☆ Save picture";
+            starPicture.Enabled = true;
+            var info = new FileInfo(file);
+            galleryInfo.Text = info.Name + "  •  " + (info.Length / 1024) + " KB" + (favorite ? "  •  Saved" : "");
+        }
+        catch (Exception ex) { galleryInfo.Text = "Could not preview this picture: " + ex.Message; }
+    }
+
+    void ToggleFavorite()
+    {
+        if (string.IsNullOrEmpty(gallerySelectedFile)) return;
+        string folder = downloadPath.Text.Trim();
+        string file = gallerySelectedFile;
+        try
+        {
+            bool favorite = IsFavorite(file, folder);
+            string targetFolder = favorite ? folder : FavoriteDirectory(folder);
+            Directory.CreateDirectory(targetFolder);
+            string target = Path.Combine(targetFolder, Path.GetFileName(file));
+            File.Move(file, target);
+            if (favorite) TrimDownloads(folder, int.Parse(saved["downloadLimit"]));
+            RefreshGallery();
+            SelectGalleryFile(target);
+        }
+        catch (Exception ex) { MessageBox.Show(this, "Could not update the picture's star.\n" + ex.Message, Text); }
     }
 
     static string ImageExtension(byte[] d)
@@ -747,7 +964,7 @@ class App : Form
             : !nsfw ? new[] { c["category"] == Categories[3] ? "111" : "110" }
             : c["style"] == Styles[1] ? new[] { "001" }
             : c["style"] == Styles[2] ? new[] { "010" } : new[] { "001", "010" };
-        var data = SearchCategories(web, query, cats, res, c["content"], c["key"]);
+        var data = SearchCategories(web, query, cats, c["size"] == Sizes[1] ? "" : res, c["content"], c["key"]);
         if (data.Count == 0) throw new Exception("No wallpaper found. Try another search, category or size.");
 
         // The API can return a large batch from one allowed purity much more often
@@ -851,6 +1068,72 @@ class App : Form
         static Mutex mutex;
         public static void Release() { if (mutex != null) { mutex.Close(); mutex = null; } }
 
+        const string UpdateApi = "https://api.github.com/repos/LordKriz/Vellpix/contents/Vellpix.exe?ref=main";
+
+        // Compare the running executable with the Git blob published in the repository.
+        static void CheckForUpdate(App form, string[] args)
+        {
+            ThreadPool.QueueUserWorkItem(delegate
+            {
+                string url = null;
+                string remoteSha = null;
+                try
+                {
+                    using (var web = new WebClient())
+                    {
+                        web.Headers["User-Agent"] = Name_;
+                        web.Headers["Accept"] = "application/vnd.github+json";
+                        var info = new JavaScriptSerializer().Deserialize<Dictionary<string, object>>(web.DownloadString(UpdateApi));
+                        remoteSha = Convert.ToString(info["sha"]);
+                        var localBytes = File.ReadAllBytes(Application.ExecutablePath);
+                        var prefix = System.Text.Encoding.ASCII.GetBytes("blob " + localBytes.Length + "\0");
+                        byte[] blob = new byte[prefix.Length + localBytes.Length];
+                        Buffer.BlockCopy(prefix, 0, blob, 0, prefix.Length);
+                        Buffer.BlockCopy(localBytes, 0, blob, prefix.Length, localBytes.Length);
+                        string localSha;
+                        using (var sha = System.Security.Cryptography.SHA1.Create())
+                            localSha = BitConverter.ToString(sha.ComputeHash(blob)).Replace("-", "").ToLowerInvariant();
+                        if (string.Equals(remoteSha, localSha, StringComparison.OrdinalIgnoreCase)) return;
+                        url = Convert.ToString(info["download_url"]);
+                    }
+                }
+                catch { return; } // Offline or GitHub unavailable: keep starting normally.
+
+                try
+                {
+                    form.BeginInvoke((Action)delegate
+                    {
+                        if (form.IsDisposed) return;
+                        if (MessageBox.Show(form, "A newer version of Vellpix is available. Update now?", "Vellpix update", MessageBoxButtons.YesNo, MessageBoxIcon.Information) != DialogResult.Yes) return;
+                        try
+                        {
+                            string target = Application.ExecutablePath;
+                            string staged = Path.Combine(Path.GetTempPath(), "Vellpix-update-" + Guid.NewGuid().ToString("N") + ".exe");
+                            using (var web = new WebClient()) { web.Headers["User-Agent"] = Name_; web.DownloadFile(url, staged); }
+                            var downloaded = File.ReadAllBytes(staged);
+                            var prefix = System.Text.Encoding.ASCII.GetBytes("blob " + downloaded.Length + "\0");
+                            byte[] blob = new byte[prefix.Length + downloaded.Length];
+                            Buffer.BlockCopy(prefix, 0, blob, 0, prefix.Length);
+                            Buffer.BlockCopy(downloaded, 0, blob, prefix.Length, downloaded.Length);
+                            string downloadedSha;
+                            using (var sha = System.Security.Cryptography.SHA1.Create())
+                                downloadedSha = BitConverter.ToString(sha.ComputeHash(blob)).Replace("-", "").ToLowerInvariant();
+                            if (!string.Equals(downloadedSha, remoteSha, StringComparison.OrdinalIgnoreCase))
+                                throw new Exception("The downloaded update did not match GitHub's file hash. Try again.");
+                            string script = Path.Combine(Path.GetTempPath(), "Vellpix-update-" + Guid.NewGuid().ToString("N") + ".cmd");
+                            string launchArgs = string.Join(" ", args.Select(a => "\"" + a.Replace("\"", "\\\"") + "\""));
+                            File.WriteAllText(script, "@echo off\r\ntimeout /t 2 /nobreak >nul\r\ncopy /y \"" + staged + "\" \"" + target + "\" >nul\r\nstart \"\" \"" + target + "\" " + launchArgs + "\r\ndel \"" + staged + "\"\r\ndel \"%~f0\"\r\n");
+                            Process.Start(new ProcessStartInfo("cmd.exe", "/c \"" + script + "\"") { CreateNoWindow = true, UseShellExecute = false, WorkingDirectory = Path.GetTempPath() });
+                            form.AllowCloseForUpdate();
+                            Application.Exit();
+                        }
+                        catch (Exception ex) { MessageBox.Show(form, "Could not update Vellpix.\n" + ex.Message, "Vellpix update"); }
+                    });
+                }
+                catch { }
+            });
+        }
+
 
         // Already installed: never reinstall. Update the installed copy if this one differs, then open it.
         static void OpenInstalled()
@@ -890,6 +1173,7 @@ class App : Form
                 if (!first) { show.Set(); return; }
             }
             var form = new App(args.Contains("--tray"));
+            form.Load += delegate { CheckForUpdate(form, args); };
             if (show != null)
             {
                 var handle = form.Handle;

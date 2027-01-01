@@ -6,6 +6,8 @@ Vellpix automatically changes your Windows desktop wallpaper on a schedule. Pick
 
 - Change the wallpaper every few minutes or hours, daily, on selected weekdays, or monthly.
 - Choose a screen size or let Vellpix use the current screen size.
+- Choose where downloaded pictures are stored and set a maximum number to keep; older unstarred downloads are removed automatically.
+- Browse downloaded pictures in the **Downloaded pictures** tab and star favorites so they stay saved outside the download limit.
 - Pick images from Wallhaven, Steam game screenshots, NASA, or Picsum.
 - Use your own image folder or a direct HTTP/HTTPS image link.
 - Choose any combination of Wallhaven's Safe, Sketchy, and NSFW content ratings. A Wallhaven API key is required for options that include NSFW.
@@ -26,6 +28,8 @@ The repository currently has no GitHub Release. The ZIP download includes the ap
 
 The first wallpaper change happens after installation when the settings are saved. Later changes follow the schedule. **Change now** runs the current saved settings immediately.
 
+When Vellpix starts, it checks the `Vellpix.exe` tracked on the repository's `main` branch. If that file is newer than the running copy, Vellpix asks whether to update. Choosing **Yes** replaces the executable and reopens the app; settings and downloaded pictures are kept. The check needs an internet connection. If GitHub cannot be reached, Vellpix starts normally.
+
 ## Files and settings
 
 Vellpix stores its files in these locations for the current Windows user:
@@ -34,10 +38,10 @@ Vellpix stores its files in these locations for the current Windows user:
 | --- | --- |
 | Installed application | `%LOCALAPPDATA%\Vellpix\Vellpix.exe` |
 | Saved settings and last-change time | `%LOCALAPPDATA%\Vellpix\settings.txt` |
-| Downloaded wallpapers | `%USERPROFILE%\Pictures\Vellpix\` |
+| Downloaded wallpapers | The folder selected in Vellpix (defaults to `%USERPROFILE%\Pictures\Vellpix\`) |
 | Start menu shortcut | `%APPDATA%\Microsoft\Windows\Start Menu\Programs\Vellpix.url` |
 
-Vellpix keeps up to 30 of the images it downloads. Images selected from **My own folder** are used in place and are not copied into the Vellpix pictures folder. Settings are stored as plain text in `settings.txt`; if you enter a Wallhaven API key, it is saved there too. Keep that file private.
+Vellpix keeps the number of unstarred downloads set in the app and deletes the oldest ones when the limit is exceeded. Starred pictures are moved into a `Favorites` subfolder and do not count toward that limit. Images selected from **My own folder** are used in place and are not copied into the download folder. Settings are stored as plain text in `settings.txt`; if you enter a Wallhaven API key, it is saved there too. Keep that file private.
 
 Vellpix registers itself to start at sign-in in the current user's Windows Run key (`HKCU\Software\Microsoft\Windows\CurrentVersion\Run`). It does not need administrator access.
 
