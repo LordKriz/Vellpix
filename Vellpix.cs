@@ -1231,7 +1231,7 @@ class App : Form
         using (var k = Registry.CurrentUser.OpenSubKey(RunKey, true)) if (k != null) k.DeleteValue(Name_, false);
         try { File.Delete(Shortcut); File.Delete(Config); } catch { }
         // delete the exe after this process has closed
-        Process.Start(new ProcessStartInfo("cmd.exe", "/c ping 127.0.0.1 -n 4 >nul & del \"" + Exe + "\" & rmdir \"" + Home + "\"")
+        Process.Start(new ProcessStartInfo("cmd.exe", "/c ping 127.0.0.1 -n 4 >nul & del \"" + Exe + "\" & del /q \"" + Path.Combine(Home, "original-wallpaper.*") + "\" & rmdir \"" + Home + "\"")
             { CreateNoWindow = true, UseShellExecute = false, WorkingDirectory = Path.GetTempPath() });
         quitting = true; Close();
     }
