@@ -281,6 +281,7 @@ class App : Form
         }
         layoutReady = true;
         LayoutResponsive();
+        if (Installed) { Check(); UpdateNextChange(); }
     }
 
     // ---------- look ----------
@@ -717,7 +718,7 @@ class App : Form
         {
             var now = DateTime.Now;
             if (DateTime.UtcNow < retryAt) { nextChange.Text = "Retrying in " + FormatCountdown(retryAt - DateTime.UtcNow); return; }
-            var next = NextWallpaperTime(Read(), now);
+            var next = NextWallpaperTime(saved, now);
             if (!next.HasValue) { nextChange.Text = "No upcoming change is scheduled."; return; }
             var remaining = next.Value - now;
             nextChange.Text = remaining <= TimeSpan.Zero ? "Changing now · " + next.Value.ToString("ddd HH:mm")
